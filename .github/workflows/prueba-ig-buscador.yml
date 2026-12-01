@@ -1,0 +1,48 @@
+# PRUEBA A MANO del buscador de Instagram (30/11/2026, OK del dueño): 120 locales de muestra, 71 con la cuenta correcta
+# conocida, para medir cuántas encuentra y cuántas acierta. No escribe en ninguna base y no usa claves de Cloudflare ni de IA:
+# sólo la deploy key de SÓLO LECTURA para bajar el código. Si los buscadores bloquean, corta (no se evade).
+name: prueba-ig-buscador
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: cf-searx-nuevos
+  cancel-in-progress: false
+jobs:
+  muestra:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          repository: juanmanuelblanco87/tenedor
+          ref: searx-ig
+          ssh-key: ${{ secrets.TENEDOR_DEPLOY_KEY }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - name: Levantar SearXNG
+        run: |
+          mkdir -p /tmp/searx && cp scripts/cf/searx/settings.yml /tmp/searx/settings.yml
+          sed -i "s/se-reemplaza-en-el-flujo/$(openssl rand -hex 32)/" /tmp/searx/settings.yml
+          docker run -d --name searx -p 8080:8080 -v /tmp/searx:/etc/searxng searxng/searxng@sha256:fc1d81d7e9d04d3c8b3e23c7162feddf5c3d6aecd32e67a56eaabcb8d8747f79
+          for i in $(seq 1 60); do curl -sf "http://localhost:8080/search?q=prueba&format=json" >/dev/null && break; sleep 2; done
+          r=$(curl -s "http://localhost:8080/search?q=restaurante%20mendoza&format=json&engines=bing,brave,mojeek")
+          echo "$r" | grep -q '"url"' || { echo "SearXNG devuelve vacío: no sigo"; exit 1; }
+      - run: npm ci --no-audit --no-fund
+      - name: Muestra (sin escribir)
+        env:
+          SEARX_URL: http://localhost:8080
+        run: |
+          npx tsx scripts/cf/searx-pistas.mts --muestra=scripts/cf/searx/muestra-ig-3011.json --sin-escribir --pausa=15 --motores=bing,brave,mojeek --salida=searx-muestra.jsonl
+          { echo '```json'; cat searx-muestra.resumen.json; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: muestra-ig
+          path: |
+            searx-muestra.jsonl
+            searx-muestra.resumen.json
+          if-no-files-found: ignore
+          retention-days: 3
