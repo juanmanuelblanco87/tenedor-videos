@@ -102,12 +102,15 @@ export async function guardarCola(nombre, items, extra = {}) {
   }
   throw new Error(`no se pudo guardar la cola ${nombre} en R2`);
 }
-/** La leen las partes. Si la cola no es de esta corrida (o no está), devuelve null: la parte no hace nada. */
-export async function leerCola(nombre) {
+/**
+ * La leen las partes. Si la cola no es de esta corrida (o no está), devuelve null: la parte no hace nada.
+ * { cualquiera: true }: la de cualquier corrida (revisar-contenido la reusa unas horas en vez de releer D1).
+ */
+export async function leerCola(nombre, { cualquiera = false } = {}) {
   const r = await fetch(`${R2_CONTROL()}/${nombre}.json`, { headers: { authorization: `Bearer ${env.CLOUDFLARE_API_TOKEN}` }, signal: AbortSignal.timeout(60_000) }).catch(() => null);
   if (!r?.ok) return null;
   const j = await r.json().catch(() => null);
-  if (!j || (env.GITHUB_RUN_ID && j.corrida !== env.GITHUB_RUN_ID)) return null;
+  if (!j || (!cualquiera && env.GITHUB_RUN_ID && j.corrida !== env.GITHUB_RUN_ID)) return null;
   return j;
 }
 

@@ -1,16 +1,36 @@
-# Revisión del contenido de los videos verticales (revisar-contenido.mjs, 11/11/2026): los que son una foto quieta o un
-# horizontal con franjas negras pasan a contar como apaisados (van al final de la tarjeta). 4 máquinas.
-# 18/11/2026 (infra ágil, etapa 5: topes a D1): una vez por día a las 06:20 de Buenos Aires (09:20 UTC; antes cada 3 h).
-# El job «cola» arma la lista UNA vez (videos_elegidos por clave en tramos de 1.000) y la deja en R2; las 4 partes la
-# leen de ahí (antes cada parte leía 72 k filas por corrida).
+# Revisión del contenido de los videos verticales (revisar-contenido.mjs, 11/11/2026): los que son una foto quieta, un
+# horizontal con franjas negras o abren con ≥ 2 s de franjas pasan a contar como apaisados (van al final de la tarjeta).
+# 18/11/2026 (infra ágil, etapa 5: topes a D1): el job «cola» arma la lista UNA vez y la deja en R2; las 4 partes la
+# leen de ahí.
+# 11/12/2026: GitHub largó el cron único (09:20 UTC) entre 8 y 17 h tarde, caía en hora pico y salía sin hacer nada
+# (07/12 y 09-11/12 sin revisión). Ahora: 4 horarios por día; la cola corre a cualquier hora (la reusa 20 h sin leer D1)
+# y dice cuántos quedan sin revisar; si quedan, el job «esperar» (UNA máquina) espera la ventana fuera del pico de la app
+# (11 a 15 y 19 a 24 h de Buenos Aires, con 50 min de margen) y recién ahí arrancan las 4 partes.
+# Repaso a mano (workflow_dispatch con «repaso» = archivo de ids commiteado, p. ej. repaso/contenido-2026-12-11.json):
+# vuelve a revisar esa lista (--repasar, no toca la lista de revisados de R2), repartida en las 4 partes, en la ventana.
 name: revisar-contenido
 on:
   schedule:
-    - cron: "20 9 * * *"
+    - cron: "17 4 * * *"
+    - cron: "47 9 * * *"
+    - cron: "17 13 * * *"
+    - cron: "37 18 * * *"
   workflow_dispatch:
+    inputs:
+      repaso:
+        description: "Archivo de ids a repasar (vacío = corrida normal)"
+        required: false
+        default: ""
+      rearmar:
+        description: "Rearmar la cola aunque haya una de menos de 20 h"
+        type: boolean
+        required: false
+        default: false
 concurrency:
   group: revisar-contenido
   cancel-in-progress: false
+env:
+  REPASO: ${{ inputs.repaso }}
 jobs:
   cola:
     runs-on: ubuntu-latest
@@ -23,14 +43,32 @@ jobs:
         with: { node-version: 22 }
       - name: Armar la cola (una sola vez por corrida)
         id: cola
-        run: node revisar-contenido.mjs --armar-cola --tope-filas 60000 || echo "items=0" >> "$GITHUB_OUTPUT"
+        run: |
+          extra=()
+          if [ -n "$REPASO" ]; then extra+=(--ids-archivo "$REPASO"); fi
+          if [ "${{ inputs.rearmar }}" = "true" ]; then extra+=(--rearmar); fi
+          node revisar-contenido.mjs --armar-cola --partes 4 --tope-filas 60000 "${extra[@]}" || echo "items=0" >> "$GITHUB_OUTPUT"
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           D1_APP_ID: ${{ secrets.D1_APP_ID }}
-  revisar:
+  esperar:
     needs: cola
     if: needs.cola.outputs.items != '' && needs.cola.outputs.items != '0'
+    runs-on: ubuntu-latest
+    timeout-minutes: 340
+    outputs:
+      listo: ${{ steps.ventana.outputs.listo }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - name: Esperar la ventana fuera del pico de la app
+        id: ventana
+        run: node revisar-contenido.mjs --esperar-ventana --minutos-ventana 50 --max-espera 330
+  revisar:
+    needs: [cola, esperar]
+    if: needs.esperar.outputs.listo == '1'
     runs-on: ubuntu-latest
     timeout-minutes: 55
     strategy:
@@ -49,4 +87,7 @@ jobs:
         timeout-minutes: 10
         run: which ffmpeg || timeout 240 sudo apt-get install -y -qq ffmpeg >/dev/null || (timeout 300 sudo apt-get update -qq && timeout 240 sudo apt-get install -y -qq ffmpeg >/dev/null)
       - name: Revisar (parte ${{ matrix.parte }})
-        run: node revisar-contenido.mjs --partes 4 --parte ${{ matrix.parte }} --minutos 45
+        run: |
+          extra=()
+          if [ -n "$REPASO" ]; then extra+=(--repasar --ids-archivo "$REPASO"); fi
+          node revisar-contenido.mjs --partes 4 --parte ${{ matrix.parte }} --minutos 45 "${extra[@]}"
