@@ -9,7 +9,7 @@
 # 18/11/2026 (infra ágil, etapa 5: topes a D1): sólo fuera de las horas pico de la app (01, 03, 05, 07, 09, 15 y 17 h de
 # Buenos Aires; antes cada 2 h a toda hora) y la cola de cartas usa el índice parcial restaurantes_carta_proxima_idx
 # (antes leía 65 k filas por parte: «coalesce(carta_url,'')» no coincidía con la condición del índice).
-# 25/12/2026: vuelve de a poco, a mano, después de la pausa del 24/12. Una parte y 10 minutos; el horario
+# 25/12/2026: vuelve de a poco, a mano, después de la pausa del 24/12, con 10 minutos por parte; el horario
 # («5 4,6,8,10,12,18,20 * * *», 4 partes, M=50, 60 min) se repone el 26/12 si las corridas salen limpias.
 # Sin las claves de Mistral y Cerebras: la carta la leen el lector fijo, Groq y Gemini.
 name: cartas
@@ -25,7 +25,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        parte: [0]
+        parte: [0, 1, 2, 3]
     env:
       CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
       CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
