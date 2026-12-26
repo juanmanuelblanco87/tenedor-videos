@@ -38,6 +38,7 @@
 //   · Hostinger → R2 recorre videos_copia, fotos_reales y publicaciones por clave en tramos, con cursor en ia_config
 //     («a_r2_hostinger_cursor»): cada corrida sigue donde quedó la anterior;
 //   · no corre en las horas pico de la app (11 a 15 y 19 a 24 h de Buenos Aires).
+import { bajar, frenoPorServidor } from "./servidores.mjs";
 import { execFile } from "node:child_process";
 import { appendFileSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -454,7 +455,7 @@ if (TOPE.directos > 0 && quedaTiempo()) {
       est.reapuntados++;
       return;
     }
-    const r = await fetch(x.url, { signal: AbortSignal.timeout(120_000) });
+    const r = await bajar(x.url);
     if (r.status === 429) {
       await r.body?.cancel();
       est.corte = "Instagram 429: freno, sigue la próxima corrida";
@@ -511,19 +512,23 @@ if (TOPE.directos > 0 && quedaTiempo()) {
 
   const lista = cola.slice(0, TOPE.directos);
   let i = 0;
-  let seguidos = 0;
+  const freno = frenoPorServidor();
   await Promise.all(
     Array.from({ length: Math.max(1, Math.min(S3 ? IG_A_LA_VEZ_PEDIDO : Math.min(2, IG_A_LA_VEZ_PEDIDO), lista.length)) }, async () => {
       while (i < lista.length && !est.corte && quedaTiempo()) {
         const x = lista[i++];
         if (!yaEnR2(x) && !vivo(x)) continue; // venció mientras esperaba en la cola
+        if (!yaEnR2(x) && freno.saltear(x.url)) {
+          est.salteados_por_servidor = (est.salteados_por_servidor ?? 0) + 1;
+          continue;
+        }
         try {
           await uno(x);
-          seguidos = 0;
+          freno.bien(yaEnR2(x) ? "" : x.url);
         } catch (e) {
           est.errores++;
           console.log(`  error ${x.tipo} ${x.id}: ${e instanceof Error ? e.message : e}`);
-          if (++seguidos >= 3) est.corte = "3 errores seguidos (regla de operación)";
+          if (freno.mal(x.url, e)) est.corte = "3 errores seguidos (regla de operación)";
         }
         const n = est.videos + est.fotos + est.reapuntados;
         if (n && n % 200 === 0) console.log(`  directos: ${est.videos} videos, ${est.fotos} fotos, ${est.reapuntados} re-apuntados · ${Math.round((Date.now() - t0) / 60000)} min`);
