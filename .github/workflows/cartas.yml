@@ -9,8 +9,9 @@
 # 18/11/2026 (infra ágil, etapa 5: topes a D1): sólo fuera de las horas pico de la app (01, 03, 05, 07, 09, 15 y 17 h de
 # Buenos Aires; antes cada 2 h a toda hora) y la cola de cartas usa el índice parcial restaurantes_carta_proxima_idx
 # (antes leía 65 k filas por parte: «coalesce(carta_url,'')» no coincidía con la condición del índice).
-# 25/12/2026: vuelve de a poco, a mano, después de la pausa del 24/12, con 10 minutos por parte; el horario
-# («5 4,6,8,10,12,18,20 * * *», 4 partes, M=50, 60 min) se repone el 26/12 si las corridas salen limpias.
+# 26/12/2026: vuelve SIN «schedule» (la lanza el reloj, Worker tenedor-reloj, o a mano). Tope de 40 minutos por parte: la
+# vuelta de las 06 UTC corre dos veces seguidas (10 de vacías + 25); con 25 + 25 GitHub la mataba a mitad de una carta.
+# La primera corrida va con M=10; si sale limpia, pasar M=10 a M=25 (la línea de las 06 ya deja M=25).
 # Sin las claves de Mistral y Cerebras: la carta la leen el lector fijo, Groq y Gemini.
 name: cartas
 on:
@@ -21,7 +22,7 @@ concurrency:
 jobs:
   cartas:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 40
     strategy:
       fail-fast: false
       matrix:
@@ -43,5 +44,5 @@ jobs:
       - name: Cartas (parte ${{ matrix.parte }})
         run: |
           M=10
-          if [ "$(date -u +%H)" = "06" ]; then node cartas.mjs --partes 4 --parte ${{ matrix.parte }} --minutos 25 --vacias; M=25; fi
+          if [ "$(date -u +%H)" = "06" ]; then node cartas.mjs --partes 4 --parte ${{ matrix.parte }} --minutos 10 --vacias; M=25; fi
           node cartas.mjs --partes 4 --parte ${{ matrix.parte }} --minutos $M

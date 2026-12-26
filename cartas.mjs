@@ -37200,13 +37200,13 @@ var init_claves = __esm({
 
 // src/datos/auth-admin.ts
 function authAdminClon(db3) {
-  const filas = async (sql2, ...v2) => (await db3.prepare(sql2).bind(...v2).all()).results ?? [];
+  const filas2 = async (sql2, ...v2) => (await db3.prepare(sql2).bind(...v2).all()).results ?? [];
   const aUsuario = (r2) => ({ id: String(r2.user_id), email: String(r2.email), created_at: String(r2.creado_en), last_sign_in_at: r2.ultimo_ingreso_en ?? null });
   return {
     admin: {
       async listUsers({ page = 1, perPage = 50 } = {}) {
         const n3 = Math.min(Math.max(Number(perPage) || 50, 1), 1e3);
-        const r2 = await filas("SELECT user_id, email, creado_en, ultimo_ingreso_en FROM admin_usuarios ORDER BY creado_en, user_id LIMIT ? OFFSET ?", n3, (Math.max(Number(page) || 1, 1) - 1) * n3);
+        const r2 = await filas2("SELECT user_id, email, creado_en, ultimo_ingreso_en FROM admin_usuarios ORDER BY creado_en, user_id LIMIT ? OFFSET ?", n3, (Math.max(Number(page) || 1, 1) - 1) * n3);
         return { data: { users: r2.map(aUsuario), aud: "authenticated" }, error: null };
       },
       async createUser({ email: email3, password }) {
@@ -37215,7 +37215,7 @@ function authAdminClon(db3) {
         if (password.length < 6) return { data: { user: null }, error: err("Password should be at least 6 characters.", 422) };
         const id = crypto.randomUUID();
         try {
-          const r2 = await filas("INSERT INTO admin_usuarios (user_id, email, clave_hash) VALUES (?, ?, ?) RETURNING user_id, email, creado_en, ultimo_ingreso_en", id, correo, await hashClave(password));
+          const r2 = await filas2("INSERT INTO admin_usuarios (user_id, email, clave_hash) VALUES (?, ?, ?) RETURNING user_id, email, creado_en, ultimo_ingreso_en", id, correo, await hashClave(password));
           return { data: { user: aUsuario(r2[0]) }, error: null };
         } catch (e2) {
           if (/UNIQUE/i.test(String(e2.message))) return { data: { user: null }, error: err("A user with this email address has already been registered", 422) };
@@ -37224,7 +37224,7 @@ function authAdminClon(db3) {
       },
       /** Como Supabase: borra el usuario, sus sesiones y (en cascada) su perfil. */
       async deleteUser(id) {
-        const r2 = await filas("DELETE FROM admin_usuarios WHERE user_id = ? RETURNING user_id", id);
+        const r2 = await filas2("DELETE FROM admin_usuarios WHERE user_id = ? RETURNING user_id", id);
         if (!r2.length) return { data: { user: null }, error: err("User not found", 404) };
         await db3.prepare("DELETE FROM admin_sesiones WHERE user_id = ?").bind(id).run();
         for (const t2 of ["admin_rescates", "admin_desafios", "admin_dispositivos", "admin_recuperaciones"]) await db3.prepare(`DELETE FROM ${t2} WHERE user_id = ?`).bind(id).run();
@@ -38554,10 +38554,10 @@ async function marcarNivelesImagen(c2, claves) {
 }
 async function colaIgLocales(c2, ids) {
   if (!ids.length) return;
-  const filas = await todas(base(c2, "app"), "SELECT id, instagram, estado, barrio, ciudad, provincia FROM restaurantes WHERE id IN (SELECT value FROM json_each(?)) AND instagram <> '' AND estado <> 'cerrado'", JSON.stringify(ids));
+  const filas2 = await todas(base(c2, "app"), "SELECT id, instagram, estado, barrio, ciudad, provincia FROM restaurantes WHERE id IN (SELECT value FROM json_each(?)) AND instagram <> '' AND estado <> 'cerrado'", JSON.stringify(ids));
   const fondo = base(c2, "fondo");
   await correr(fondo, "DELETE FROM cola_ig_locales WHERE id IN (SELECT value FROM json_each(?))", JSON.stringify(ids));
-  for (const r2 of filas) await correr(fondo, "INSERT INTO cola_ig_locales (id, u, estado, barrio, ciudad, provincia) VALUES (?, ?, ?, ?, ?, ?)", r2.id, usuarioInstagram(r2.instagram), r2.estado, r2.barrio, r2.ciudad, r2.provincia);
+  for (const r2 of filas2) await correr(fondo, "INSERT INTO cola_ig_locales (id, u, estado, barrio, ciudad, provincia) VALUES (?, ?, ?, ?, ?, ?)", r2.id, usuarioInstagram(r2.instagram), r2.estado, r2.barrio, r2.ciudad, r2.provincia);
 }
 async function colaIgPubs(c2, ids) {
   const limpios = [...new Set(ids.filter(Boolean))];
@@ -38605,7 +38605,7 @@ var init_ganchos = __esm({
       restaurantes: {
         viejas: true,
         // restaurantes_excluido_alta (20261108000000): un local excluido (fuera de rubro) no vuelve por una importación.
-        antes: async (c2, filas) => {
+        antes: async (c2, filas2) => {
           const clavesDe = (r2) => {
             const id = String(r2.id ?? "");
             return [id, r2.osm_id || null, r2.google_place_id || null, id.startsWith("ovt-") ? id.slice(4) : null, id.startsWith("ovt-") ? `overture:${id.slice(4)}` : null, r2.google_place_id ? `google:${r2.google_place_id}` : null].filter(Boolean);
@@ -38615,12 +38615,12 @@ var init_ganchos = __esm({
             `SELECT restaurante_id, ids_externos, nombre_clave, lat, lng FROM locales_excluidos WHERE activo = 1 AND (
            restaurante_id IN (SELECT restaurante_id FROM locales_excluidos_ids WHERE id_externo IN (SELECT value FROM json_each(?1)))
            OR nombre_clave IN (SELECT value FROM json_each(?2)))`,
-            JSON.stringify([...new Set(filas.flatMap(clavesDe))]),
-            JSON.stringify([...new Set(filas.map((r2) => nombreClave(r2.nombre)).filter(Boolean))])
+            JSON.stringify([...new Set(filas2.flatMap(clavesDe))]),
+            JSON.stringify([...new Set(filas2.map((r2) => nombreClave(r2.nombre)).filter(Boolean))])
           );
-          if (!excluidos.length) return filas;
+          if (!excluidos.length) return filas2;
           const quedan = [];
-          for (const r2 of filas) {
+          for (const r2 of filas2) {
             const id = String(r2.id ?? "");
             const claves = clavesDe(r2);
             const ex = excluidos.find((e2) => {
@@ -38694,13 +38694,13 @@ var init_ganchos = __esm({
       publicaciones: {
         viejas: true,
         despues: async (c2, { modo, nuevas, viejas, columnas: columnas3 }) => {
-          const filas = modo === "delete" ? viejas : nuevas;
+          const filas2 = modo === "delete" ? viejas : nuevas;
           const ids = [...new Set([...nuevas, ...viejas].map((f2) => f2.restaurante_id).filter(Boolean).map(String))];
           if (modo !== "update" || ["restaurante_id", "tipo", "plataforma", "vence_en", "actualizado_en", "oculta"].some((k2) => columnas3.includes(k2))) await sinFrenar("cola_ig_pubs", () => colaIgPubs(c2, ids));
           if (modo !== "update" || ["oculta", "vence_en", "tipo", "plataforma", "usuario", "restaurante_id"].some((k2) => columnas3.includes(k2)))
             await sinFrenar("niveles_imagen_pubs", () => marcarNivelesImagen(c2, [...nuevas, ...viejas].flatMap((p2) => [`id:${p2.restaurante_id}`, `ig:${String(p2.usuario ?? "").toLowerCase()}`])));
           const hoy = diaAr();
-          const videos = filas.filter((p2) => p2.tipo === "video" && p2.oculta !== true && p2.oculta !== 1 && p2.restaurante_id);
+          const videos = filas2.filter((p2) => p2.tipo === "video" && p2.oculta !== true && p2.oculta !== 1 && p2.restaurante_id);
           if (videos.length && modo !== "delete") {
             await sinFrenar("publicaciones_primer_video", async () => {
               const estrenan = await todas(base(c2, "app"), "SELECT restaurante_id FROM locales_con_video WHERE desde = ? AND restaurante_id IN (SELECT value FROM json_each(?))", hoy, JSON.stringify(videos.map((p2) => p2.restaurante_id)));
@@ -38745,10 +38745,10 @@ var init_ganchos = __esm({
       },
       // auditoria_liviana_sin_excluidos (20261108000000): el tablero no vuelve a mostrar locales excluidos.
       auditoria_locales_liviana: {
-        antes: async (c2, filas) => {
-          const ids = filas.map((f2) => f2.id);
+        antes: async (c2, filas2) => {
+          const ids = filas2.map((f2) => f2.id);
           const excluidos = new Set((await todas(base(c2, "app"), "SELECT restaurante_id FROM locales_excluidos WHERE activo = 1 AND restaurante_id IN (SELECT value FROM json_each(?))", JSON.stringify(ids))).map((e2) => e2.restaurante_id));
-          return filas.filter((f2) => !excluidos.has(f2.id));
+          return filas2.filter((f2) => !excluidos.has(f2.id));
         }
       }
     };
@@ -39303,14 +39303,14 @@ var init_cliente = __esm({
         if (opciones?.head) this.soloCabecera = true;
         return this;
       }
-      insert(filas) {
+      insert(filas2) {
         this.modo = "insert";
-        this.filas = Array.isArray(filas) ? filas : [filas];
+        this.filas = Array.isArray(filas2) ? filas2 : [filas2];
         return this;
       }
-      upsert(filas, opciones) {
+      upsert(filas2, opciones) {
         this.modo = "upsert";
-        this.filas = Array.isArray(filas) ? filas : [filas];
+        this.filas = Array.isArray(filas2) ? filas2 : [filas2];
         this.onConflict = opciones?.onConflict ?? null;
         this.ignorarDuplicados = Boolean(opciones?.ignoreDuplicates);
         return this;
@@ -39553,7 +39553,7 @@ var init_cliente = __esm({
             console.warn(`[shim] lectura cortada en ${TOPE_POR_DEFECTO} ${this.tabla}`);
           }
         }
-        const filas = crudas.map((f2) => {
+        const filas2 = crudas.map((f2) => {
           const o2 = {};
           for (const l2 of leidas) {
             const v2 = f2[l2.alias];
@@ -39562,13 +39562,13 @@ var init_cliente = __esm({
           return o2;
         });
         const anidadas = await Promise.all(rels.map((r2) => this.anidar(r2, crudas)));
-        rels.forEach((r2, k2) => crudas.forEach((_2, i2) => filas[i2][r2.alias] = anidadas[k2][i2]));
+        rels.forEach((r2, k2) => crudas.forEach((_2, i2) => filas2[i2][r2.alias] = anidadas[k2][i2]));
         if (this.uno) {
-          if (filas.length > 1) return { data: null, error: { message: "JSON object requested, multiple (or no) rows returned", code: "PGRST116" }, count, status: 406, statusText: "Not Acceptable" };
-          if (!filas.length && this.uno === "single") return { data: null, error: { message: "JSON object requested, multiple (or no) rows returned", code: "PGRST116" }, count, status: 406, statusText: "Not Acceptable" };
-          return { data: filas[0] ?? null, error: null, count, status: 200, statusText: "OK" };
+          if (filas2.length > 1) return { data: null, error: { message: "JSON object requested, multiple (or no) rows returned", code: "PGRST116" }, count, status: 406, statusText: "Not Acceptable" };
+          if (!filas2.length && this.uno === "single") return { data: null, error: { message: "JSON object requested, multiple (or no) rows returned", code: "PGRST116" }, count, status: 406, statusText: "Not Acceptable" };
+          return { data: filas2[0] ?? null, error: null, count, status: 200, statusText: "OK" };
         }
-        return { data: filas, error: null, count, status: 200, statusText: "OK" };
+        return { data: filas2, error: null, count, status: 200, statusText: "OK" };
       }
       /** Lo que va en `r.alias` de cada fila (mismo orden que `crudas`). No escribe en las filas: lo asigna quien llama. */
       async anidar(r2, crudas) {
@@ -42301,12 +42301,12 @@ async function reglasDeMarcas(db3, marcas, fondo) {
     } else faltan.push(m2);
   }
   if (!faltan.length) return out;
-  const [filas, revisadas] = await Promise.all([
+  const [filas2, revisadas] = await Promise.all([
     leer(db3, "SELECT r.marca, r.nombre, r.barrio, r.ciudad, r.provincia, r.instagram FROM json_each(?) j CROSS JOIN restaurantes r ON r.marca = j.value AND r.es_cadena WHERE r.estado <> 'cerrado'", json(faltan)),
     fondo ? leer(fondo, "SELECT m.marca, m.es_cadena, m.instagram FROM json_each(?) j CROSS JOIN marcas_revisadas m ON m.marca = j.value", json(faltan)) : Promise.resolve([])
   ]);
   const porMarca = /* @__PURE__ */ new Map();
-  for (const f2 of filas) porMarca.set(String(f2.marca), [...porMarca.get(String(f2.marca)) ?? [], f2]);
+  for (const f2 of filas2) porMarca.set(String(f2.marca), [...porMarca.get(String(f2.marca)) ?? [], f2]);
   const rev = new Map(revisadas.map((r2) => [String(r2.marca), { es_cadena: Number(r2.es_cadena), instagram: String(r2.instagram ?? "") }]));
   for (const m2 of faltan) {
     const regla = reglaDeMarca(porMarca.get(m2) ?? [], rev.get(m2));
@@ -42779,8 +42779,8 @@ function zona(a2, ciudadConBarrio = false) {
 async function deliveryDe(db3, ids) {
   const out = /* @__PURE__ */ new Map();
   if (!ids.length) return out;
-  const filas = await todas3(db3, "SELECT restaurante_id, fuente, url FROM valoraciones_externas WHERE restaurante_id IN (SELECT value FROM json_each(?)) AND fuente IN ('rappi','pedidosya') AND (url LIKE 'http://%' OR url LIKE 'https://%')", json2(ids));
-  for (const f2 of filas) out.set(String(f2.restaurante_id), { ...out.get(String(f2.restaurante_id)) ?? {}, [String(f2.fuente)]: String(f2.url) });
+  const filas2 = await todas3(db3, "SELECT restaurante_id, fuente, url FROM valoraciones_externas WHERE restaurante_id IN (SELECT value FROM json_each(?)) AND fuente IN ('rappi','pedidosya') AND (url LIKE 'http://%' OR url LIKE 'https://%')", json2(ids));
+  for (const f2 of filas2) out.set(String(f2.restaurante_id), { ...out.get(String(f2.restaurante_id)) ?? {}, [String(f2.fuente)]: String(f2.url) });
   return out;
 }
 function comoLocal(l2) {
@@ -42846,14 +42846,14 @@ async function feedFiltradoDieta(db3, a2) {
   let miradas = 0;
   for (let k2 = 0; k2 < usar.length; k2++) {
     const { f: f2, i: i2 } = usar[k2];
-    const filas = resultados[k2];
-    const m2 = Number(filas[0]?.miradas ?? 0);
-    const esc2 = Number(filas[0]?.escaneadas ?? 0);
+    const filas2 = resultados[k2];
+    const m2 = Number(filas2[0]?.miradas ?? 0);
+    const esc2 = Number(filas2[0]?.escaneadas ?? 0);
     miradas += m2;
-    for (const x2 of filas)
+    for (const x2 of filas2)
       if (x2.id != null && Number(x2.pasa) === 1)
         locales.push({ id: String(x2.id), clave: cursorDe(i2, Number(x2.clave)), nivel: String(x2.nivel), ...x2.entidad ? { entidad: String(x2.entidad) } : {}, ...x2.vence_en ? { vence: String(x2.vence_en) } : {}, ...f2.lejos ? { lejos: f2.lejos } : {} });
-    const sigFase = m2 >= mirar ? Number(filas[0].ultima) + 1 : esc2 >= escaneo ? Number(filas[0].ultima_e) + 1 : null;
+    const sigFase = m2 >= mirar ? Number(filas2[0].ultima) + 1 : esc2 >= escaneo ? Number(filas2[0].ultima_e) + 1 : null;
     if (sigFase != null) {
       siguiente = cursorDe(i2, sigFase);
       break;
@@ -42978,7 +42978,7 @@ var init_feed = __esm({
         }
         elegidas = elegir();
       }
-      const filas = elegidas.map((e2) => ({ ...pubs.get(String(e2.id)), restaurante_id: e2.restaurante_id })).filter((f2) => f2.id != null).sort((x2, y2) => desc(x2.publicado_en, y2.publicado_en)).map((f2) => {
+      const filas2 = elegidas.map((e2) => ({ ...pubs.get(String(e2.id)), restaurante_id: e2.restaurante_id })).filter((f2) => f2.id != null).sort((x2, y2) => desc(x2.publicado_en, y2.publicado_en)).map((f2) => {
         const h2 = herencia.get(String(f2.restaurante_id));
         const deCadena = h2 && h2.cuenta === cuentaIg(f2.usuario) ? h2.marca : null;
         return { id: f2.id, restaurante_id: f2.restaurante_id, usuario: f2.usuario, tipo: f2.tipo, plataforma: f2.plataforma, permalink: f2.permalink, media_url: f2.media_url, portada_url: f2.portada_url, texto: f2.texto, publicado_en: f2.publicado_en, me_gusta: f2.me_gusta, comentarios: f2.comentarios, seguidores: f2.seguidores, ...deCadena ? { de_cadena: deCadena } : {} };
@@ -42988,7 +42988,7 @@ var init_feed = __esm({
       const delivery = await deliveryDe(db3, sinReserva);
       const salidaLocales = {};
       for (const l2 of locales) if (usados.has(String(l2.id))) salidaLocales[String(l2.id)] = { ...comoLocal(l2), ...delivery.has(String(l2.id)) ? { delivery: delivery.get(String(l2.id)) } : {} };
-      return { filas, locales: salidaLocales };
+      return { filas: filas2, locales: salidaLocales };
     };
     feed_fichas = async ({ bases }, a2) => {
       const db3 = bases.app;
@@ -43033,7 +43033,7 @@ var init_feed = __esm({
       const valores = [...z3.valores, ...pf.valores, json2(plataformas(a2)), hora, hora, ...fuera.valores, hora];
       const google = PORTADA_GOOGLE;
       const total2 = Number((await todas3(db3, `SELECT count(*) AS n ${base2}`, ...valores))[0]?.n ?? 0);
-      const filas = await todas3(
+      const filas2 = await todas3(
         db3,
         `SELECT r.id, r.slug, r.nombre, r.barrio, r.ciudad, r.provincia, r.lat, r.lng, r.direccion, r.cocina, r.cocina_secundaria, r.telefono, r.instagram, r.carta_url, r.carta_leida_en, r.horarios, r.modo_atencion, r.modo_atencion_fuente, r.es_cadena, r.marca, r.rango_precio,
             coalesce(lp.nivel, 'B') AS nivel, ${google} AS google, ${FOTO_REAL} AS con_foto
@@ -43045,7 +43045,7 @@ var init_feed = __esm({
         limite,
         desde
       );
-      const conFoto = filas.filter((f2) => bool2(f2.con_foto)).map((f2) => String(f2.id));
+      const conFoto = filas2.filter((f2) => bool2(f2.con_foto)).map((f2) => String(f2.id));
       const fotosReales = /* @__PURE__ */ new Map();
       if (conFoto.length)
         for (const f2 of await todas3(db3, "SELECT restaurante_id, url, credito, link, fuente FROM fotos_reales WHERE restaurante_id IN (SELECT value FROM json_each(?)) AND fuente NOT IN ('mapillary', 'streetview') AND (vence_en IS NULL OR vence_en > ?) ORDER BY orden", json2(conFoto), hora)) {
@@ -43054,7 +43054,7 @@ var init_feed = __esm({
           if (xs2.length < 3) fotosReales.set(String(restaurante_id), [...xs2, resto]);
         }
       const fotos = /* @__PURE__ */ new Map();
-      const genericas = filas.filter((f2) => !bool2(f2.google) && !bool2(f2.con_foto));
+      const genericas = filas2.filter((f2) => !bool2(f2.google) && !bool2(f2.con_foto));
       if (genericas.length) {
         const herencia = await herenciasDeLocales(db3, genericas.map((f2) => ({ id: String(f2.id), nombre: String(f2.nombre ?? ""), instagram: f2.instagram, es_cadena: f2.es_cadena, marca: f2.marca, barrio: f2.barrio, ciudad: f2.ciudad, provincia: f2.provincia })), bases.fondo ?? null);
         const grupos = /* @__PURE__ */ new Map();
@@ -43071,7 +43071,7 @@ var init_feed = __esm({
       }
       return {
         total: total2,
-        locales: filas.map((f2) => {
+        locales: filas2.map((f2) => {
           const { con_foto: _cf, ...resto } = f2;
           return { ...resto, es_cadena: bool2(f2.es_cadena), google: bool2(f2.google), ...fotosReales.has(String(f2.id)) ? { fotos: fotosReales.get(String(f2.id)) } : {}, ...fotos.has(String(f2.id)) ? { cadena: fotos.get(String(f2.id)) } : {} };
         })
@@ -43084,8 +43084,8 @@ var init_feed = __esm({
       const limite = Math.max(1, Math.min(Number(a2.p_limite ?? 200), 1e3));
       const base2 = `FROM locales_prioridad lp JOIN restaurantes r ON r.id = lp.restaurante_id WHERE ${VISIBLE} AND coalesce(r.es_cadena, 0) = 0 AND ${pf.sql}`;
       const total2 = Number((await todas3(db3, `SELECT count(*) AS n ${base2}`, ...pf.valores))[0]?.n ?? 0);
-      const filas = await todas3(db3, `SELECT lp.restaurante_id AS id ${base2} ORDER BY lp.puntaje DESC, r.id LIMIT ? OFFSET ?`, ...pf.valores, limite, desde);
-      return { total: total2, ids: filas.map((f2) => String(f2.id)) };
+      const filas2 = await todas3(db3, `SELECT lp.restaurante_id AS id ${base2} ORDER BY lp.puntaje DESC, r.id LIMIT ? OFFSET ?`, ...pf.valores, limite, desde);
+      return { total: total2, ids: filas2.map((f2) => String(f2.id)) };
     };
     ESCANEO_DOS_FILTROS = 800;
     feed_filtrado = async ({ bases }, a2) => {
@@ -43101,7 +43101,7 @@ var init_feed = __esm({
       if (a2.p_filtro2) {
         const escaneo = ESCANEO_DOS_FILTROS;
         const valoresEsc = [...valoresCand.slice(0, -1), escaneo];
-        const filas2 = await todas3(
+        const filas3 = await todas3(
           db3,
           `WITH e AS MATERIALIZED (${candidatos}),
        c AS MATERIALIZED (
@@ -43117,16 +43117,16 @@ var init_feed = __esm({
           a2.p_filtro2,
           mirar
         );
-        const miradas2 = Number(filas2[0]?.miradas ?? 0);
-        const escaneadas = Number(filas2[0]?.escaneadas ?? 0);
+        const miradas2 = Number(filas3[0]?.miradas ?? 0);
+        const escaneadas = Number(filas3[0]?.escaneadas ?? 0);
         return {
-          locales: filas2.filter((x2) => x2.id != null && Number(x2.pasa) === 1).map((x2) => ({ id: String(x2.id), clave: Number(x2.clave) })),
+          locales: filas3.filter((x2) => x2.id != null && Number(x2.pasa) === 1).map((x2) => ({ id: String(x2.id), clave: Number(x2.clave) })),
           // Juntó p_mirar: sigue después del último que tomó. Si no, pero recorrió todo el tope: después del último recorrido.
-          siguiente: miradas2 >= mirar ? Number(filas2[0].ultima) + 1 : escaneadas >= escaneo ? Number(filas2[0].ultima_e) + 1 : null,
+          siguiente: miradas2 >= mirar ? Number(filas3[0].ultima) + 1 : escaneadas >= escaneo ? Number(filas3[0].ultima_e) + 1 : null,
           miradas: miradas2
         };
       }
-      const filas = await todas3(
+      const filas2 = await todas3(
         db3,
         `WITH c AS MATERIALIZED (${candidatos})
      SELECT c.restaurante_id AS id, c.clave, (SELECT max(clave) FROM c) AS ultima, (SELECT count(*) FROM c) AS miradas,
@@ -43136,10 +43136,10 @@ var init_feed = __esm({
         ...valoresCand,
         ...segundo.valores
       );
-      const miradas = Number(filas[0]?.miradas ?? 0);
-      const ultima = filas.length ? Number(filas[0].ultima) : null;
+      const miradas = Number(filas2[0]?.miradas ?? 0);
+      const ultima = filas2.length ? Number(filas2[0].ultima) : null;
       return {
-        locales: filas.filter((f2) => Number(f2.pasa) === 1).map((f2) => ({ id: String(f2.id), clave: Number(f2.clave) })),
+        locales: filas2.filter((f2) => Number(f2.pasa) === 1).map((f2) => ({ id: String(f2.id), clave: Number(f2.clave) })),
         // Si miró todo lo que pidió puede haber más: la página siguiente arranca después de la última clave mirada.
         siguiente: miradas >= mirar && ultima != null ? ultima + 1 : null,
         miradas
@@ -43148,8 +43148,8 @@ var init_feed = __esm({
     dietas_conjunto = async ({ bases }, a2) => {
       const hoy = typeof a2.p_hoy === "string" && a2.p_hoy ? a2.p_hoy : (/* @__PURE__ */ new Date()).toISOString().slice(0, 10);
       try {
-        const filas = await todas3(bases.app, "SELECT restaurante_id AS id, nivel, entidad, vence_en FROM local_dietas WHERE dieta = ? AND (vence_en = '' OR vence_en >= ?) ORDER BY clave LIMIT 5000", a2.p_dieta, hoy);
-        return filas.map((x2) => ({ id: String(x2.id), nivel: String(x2.nivel), ...x2.entidad ? { entidad: String(x2.entidad) } : {}, ...x2.vence_en ? { vence: String(x2.vence_en) } : {} }));
+        const filas2 = await todas3(bases.app, "SELECT restaurante_id AS id, nivel, entidad, vence_en FROM local_dietas WHERE dieta = ? AND (vence_en = '' OR vence_en >= ?) ORDER BY clave LIMIT 5000", a2.p_dieta, hoy);
+        return filas2.map((x2) => ({ id: String(x2.id), nivel: String(x2.nivel), ...x2.entidad ? { entidad: String(x2.entidad) } : {}, ...x2.vence_en ? { vence: String(x2.vence_en) } : {} }));
       } catch (e2) {
         if (/no such table: local_dietas/i.test(String(e2?.message ?? e2))) return [];
         throw e2;
@@ -43173,7 +43173,7 @@ var init_feed = __esm({
       try {
         const r2 = db3.batch ? (await db3.batch(sentencias)).map((x2) => x2.results ?? []) : await Promise.all(sentencias.map(async (s2) => (await s2.all()).results ?? []));
         const paso = region ? 2 : 1;
-        const ids = (filas) => (filas ?? []).map((f2) => String(f2.id));
+        const ids = (filas2) => (filas2 ?? []).map((f2) => String(f2.id));
         return dietas.map((d2, i2) => {
           const pais = ids(r2[i2 * paso]);
           const ciudad = region ? ids(r2[i2 * paso + 1]) : pais;
@@ -43202,7 +43202,7 @@ var init_feed = __esm({
     );
     feed_zonas_todos = async ({ bases }, a2) => {
       const caba = "(r.provincia = 'CABA' OR r.ciudad = 'CABA') AND coalesce(r.barrio, '') <> ''";
-      const filas = await todas3(
+      const filas2 = await todas3(
         bases.app,
         `WITH cuentas AS (
        SELECT DISTINCT lower(p.usuario) AS cuenta FROM publicaciones p
@@ -43220,7 +43220,7 @@ var init_feed = __esm({
         json2(plataformas(a2)),
         ahoraMasUnaHora()
       );
-      return filas.map((f2) => ({ tipo: f2.tipo, nombre: f2.nombre, detalle: f2.detalle, locales: Number(f2.locales), con_video: Number(f2.con_video) }));
+      return filas2.map((f2) => ({ tipo: f2.tipo, nombre: f2.nombre, detalle: f2.detalle, locales: Number(f2.locales), con_video: Number(f2.con_video) }));
     };
     feed_totales_todos = async ({ bases }) => {
       const [f2] = await todas3(bases.app, `SELECT count(*) AS locales, count(r.carta_leida_en) AS conCarta FROM restaurantes r WHERE ${VISIBLE}`);
@@ -43616,8 +43616,8 @@ function renglonesCompartidos(locales) {
   for (const l2 of locales) for (const k2 of new Set(l2.premios.map(claveRenglon))) n3.set(k2, (n3.get(k2) ?? 0) + 1);
   return new Set([...n3].filter(([, c2]) => c2 > 1).map(([k2]) => k2));
 }
-function calcularPuestos(filas, confirmadas) {
-  const vivos = filas.filter((f2) => !f2.de_prueba && !estaCerrado(f2));
+function calcularPuestos(filas2, confirmadas) {
+  const vivos = filas2.filter((f2) => !f2.de_prueba && !estaCerrado(f2));
   const compartidosTodos = renglonesCompartidos(vivos);
   const esSeleccion = (id) => (confirmadas.get(id) ?? []).some((r2) => r2.lista === LISTA_SELECCION);
   const salida = /* @__PURE__ */ new Map();
@@ -43643,7 +43643,7 @@ function calcularPuestos(filas, confirmadas) {
     salida.set(f2.id, nueva);
     return nueva;
   };
-  const ordenada = filas.filter(enPoblacion).sort(ordenConCadenasAlFinal);
+  const ordenada = filas2.filter(enPoblacion).sort(ordenConCadenasAlFinal);
   const repetidas = duplicadosEnLista(ordenada);
   const poblacion = ordenada.filter((f2) => !repetidas.has(f2.id));
   const conteo = { barrio: /* @__PURE__ */ new Map(), ciudad: /* @__PURE__ */ new Map() };
@@ -44058,9 +44058,9 @@ var init_busqueda_lugar_calculo = __esm({
 });
 
 // src/datos/rpc/guarda-contenido.ts
-async function soloDeLaCuenta(db3, fondo, filas, esPub = (f2) => f2.id != null, conocidos = [], cache = cacheGuarda()) {
-  const dudosas = filas.filter((f2) => esPub(f2) && !pasaEnBusqueda(comoPub(f2), { instagram: f2.ig_local }));
-  if (!dudosas.length) return filas;
+async function soloDeLaCuenta(db3, fondo, filas2, esPub = (f2) => f2.id != null, conocidos = [], cache = cacheGuarda()) {
+  const dudosas = filas2.filter((f2) => esPub(f2) && !pasaEnBusqueda(comoPub(f2), { instagram: f2.ig_local }));
+  if (!dudosas.length) return filas2;
   const ids = [...new Set(dudosas.map((f2) => String(f2.restaurante_id)))].filter((id) => !cache.herencia.has(id));
   if (ids.length) {
     const yaLeidos = new Map(conocidos.filter((l2) => l2 && ids.includes(String(l2.id))).map((l2) => [String(l2.id), l2]));
@@ -44076,7 +44076,7 @@ async function soloDeLaCuenta(db3, fondo, filas, esPub = (f2) => f2.id != null, 
       return !(h2 && pasaEnBusqueda(comoPub(f2), { instagram: f2.ig_local }, [h2.cuenta]));
     })
   );
-  return filas.filter((f2) => !fuera.has(f2));
+  return filas2.filter((f2) => !fuera.has(f2));
 }
 function localesConFaltantes(antes, despues, clave2, tope) {
   const contar2 = (fs2) => {
@@ -44096,10 +44096,10 @@ function localesConFaltantes(antes, despues, clave2, tope) {
   }
   return [...locales];
 }
-function renumerar(filas, clave2, tope) {
+function renumerar(filas2, clave2, tope) {
   const n3 = /* @__PURE__ */ new Map();
   const salida = [];
-  for (const f2 of filas) {
+  for (const f2 of filas2) {
     const k2 = clave2(f2);
     if (k2 == null) {
       salida.push(f2);
@@ -44195,9 +44195,9 @@ function cadenaAlFinalSql(palabras3) {
     valores: distintivas.map((p2) => `% ${p2.replace(/[%_\\]/g, (c2) => `\\${c2}`)}%`)
   };
 }
-async function conRanking(ctx, filas) {
-  const datos = new Map(filas.map((f2) => [String(f2.id), f2]));
-  return (await restaurantesPorId(ctx.cliente, filas.map((f2) => String(f2.id)))).map((r2) => {
+async function conRanking(ctx, filas2) {
+  const datos = new Map(filas2.map((f2) => [String(f2.id), f2]));
+  return (await restaurantesPorId(ctx.cliente, filas2.map((f2) => String(f2.id)))).map((r2) => {
     const d2 = datos.get(String(r2.id));
     return { ...r2, ...columnasRanking(insumosDeFila(d2)) };
   });
@@ -44257,8 +44257,8 @@ function consultaRestaurantes(a2) {
     cerca
   };
 }
-function restaurantesDe(c2, a2, filas) {
-  if (!c2.porNombre) return filas.map(restauranteConRanking);
+function restaurantesDe(c2, a2, filas2) {
+  if (!c2.porNombre) return filas2.map(restauranteConRanking);
   const q5 = c2.palabras.map((p2) => p2.trim()).join(" ");
   const km = (f2) => {
     const d2 = distancia2(f2.lat, f2.lng, a2.p_lat, a2.p_lng);
@@ -44267,7 +44267,7 @@ function restaurantesDe(c2, a2, filas) {
   const centro = c2.cerca ? { lat: Number(a2.p_lat), lng: Number(a2.p_lng) } : null;
   const zona2 = c2.zona;
   const deLaZona = (f2, k2) => zona2 ? enZona({ barrio: f2.barrio, ciudad: f2.ciudad, lat: f2.lat, lng: f2.lng }, zona2, centro) : c2.cerca ? k2 != null && k2 <= KM_CERCA_CORTE : void 0;
-  const ordenadas = ordenarPorRelevancia(filas, q5, (f2) => {
+  const ordenadas = ordenarPorRelevancia(filas2, q5, (f2) => {
     const k2 = km(f2);
     return { nombre: String(f2.nombre ?? ""), ...senalesDeFila(f2), esCadena: Boolean(f2.es_cadena), km: k2, enZona: deLaZona(f2, k2) };
   });
@@ -44291,22 +44291,22 @@ async function nombresConMediosEnUna(db3, c2, a2, conQuieto) {
      FROM k JOIN restaurantes r ON r.rowid = k.rid ${CON_RANKING}
      ORDER BY ${p2.orden}`;
   const leidas = await todas2(db3, sql2, ...p2.valoresDonde, ...p2.valoresOrden, p2.corte, ...m2.valores, ...p2.valoresOrden);
-  const filas = [];
+  const filas2 = [];
   const medios = [];
   for (const { _medios, ...f2 } of leidas) {
-    filas.push(f2);
+    filas2.push(f2);
     for (const x2 of JSON.parse(String(_medios ?? "[]"))) medios.push(Object.fromEntries(COLUMNAS_MEDIOS.map((k2, i2) => [k2, k2 === "copia_quieto" && x2[i2] != null ? Number(x2[i2]) : x2[i2] ?? null])));
   }
   medios.sort((x2, y2) => cmp(x2.restaurante_id, y2.restaurante_id) || cmp(x2.clase, y2.clase) || Number(x2.i) - Number(y2.i));
-  return [filas, medios];
+  return [filas2, medios];
 }
-async function mediosDeLaCuenta(ctx, filas, a2, conocidos = []) {
+async function mediosDeLaCuenta(ctx, filas2, a2, conocidos = []) {
   const db3 = ctx.cliente.base("app");
   const fondo = ctx.bases.fondo ?? null;
   const porLocal = porLocalDe(a2);
   const cache = cacheGuarda();
-  let quedan = await soloDeLaCuenta(db3, fondo, filas, esPubMedio, conocidos, cache);
-  const faltan = localesConFaltantes(filas, quedan, (f2) => esPubMedio(f2) ? `${f2.restaurante_id}|${f2.clase}` : null, (k2) => k2.endsWith("|video") ? porLocal : 4);
+  let quedan = await soloDeLaCuenta(db3, fondo, filas2, esPubMedio, conocidos, cache);
+  const faltan = localesConFaltantes(filas2, quedan, (f2) => esPubMedio(f2) ? `${f2.restaurante_id}|${f2.clase}` : null, (k2) => k2.endsWith("|video") ? porLocal : 4);
   if (faltan.length) {
     const leidos = await conMedidaCopia((conQuieto) => {
       const m2 = sqlMedios("SELECT value AS id FROM json_each(?)", [json(faltan)], a2, { conQuieto, extra: EXTRA_POR_LOCAL, soloPubs: true });
@@ -44414,7 +44414,7 @@ var init_busqueda = __esm({
       if (!c2) return { restaurantes: [], medios: [] };
       const db3 = ctx.cliente.base("app");
       const t0 = Date.now();
-      const [filas, leidos] = await conMedidaCopia(async (conQuieto) => {
+      const [filas2, leidos] = await conMedidaCopia(async (conQuieto) => {
         try {
           return await nombresConMediosEnUna(db3, c2, a2, conQuieto);
         } catch (e2) {
@@ -44427,24 +44427,24 @@ var init_busqueda = __esm({
           ]);
         }
       });
-      const medios = await mediosDeLaCuenta(ctx, leidos, a2, filas);
+      const medios = await mediosDeLaCuenta(ctx, leidos, a2, filas2);
       const t1 = Date.now();
-      const restaurantes = restaurantesDe(c2, a2, filas);
-      globalThis.__marcasTenedor?.push(`nombres-d1;dur=${t1 - t0};desc="locales=${filas.length} medios=${medios.length}"`, `nombres-orden;dur=${Date.now() - t1}`);
+      const restaurantes = restaurantesDe(c2, a2, filas2);
+      globalThis.__marcasTenedor?.push(`nombres-d1;dur=${t1 - t0};desc="locales=${filas2.length} medios=${medios.length}"`, `nombres-orden;dur=${Date.now() - t1}`);
       return { restaurantes, medios: medios.map(conCopia) };
     };
     restaurante_con_medios = async (ctx, a2) => {
       const slug2 = String(a2.p_slug ?? "").slice(0, 160);
       if (!slug2) return { restaurante: null, medios: [] };
-      const [filas, leidos] = await conMedidaCopia((conQuieto) => {
+      const [filas2, leidos] = await conMedidaCopia((conQuieto) => {
         const m2 = sqlMedios(`SELECT r.id FROM restaurantes r WHERE r.slug = ? AND ${ACTIVOS} LIMIT 1`, [slug2], a2, { conQuieto });
         return enUnViaje(ctx.cliente.base("app"), [
           [`SELECT r.*, ${COLUMNAS_RANKING} FROM restaurantes r ${CON_RANKING} WHERE r.slug = ? AND ${ACTIVOS} LIMIT 1`, [slug2]],
           [m2.sql, m2.valores]
         ]);
       });
-      const medios = await mediosDeLaCuenta(ctx, leidos, a2, filas);
-      return { restaurante: filas[0] ? restauranteConRanking(filas[0]) : null, medios: medios.map(conCopia) };
+      const medios = await mediosDeLaCuenta(ctx, leidos, a2, filas2);
+      return { restaurante: filas2[0] ? restauranteConRanking(filas2[0]) : null, medios: medios.map(conCopia) };
     };
     esConsultaNoAceptada = (e2) => {
       const m2 = String(e2?.message ?? e2);
@@ -44468,7 +44468,7 @@ var init_busqueda = __esm({
         const tramo = Math.max(2 * limite, 100);
         const out2 = [];
         for (let desde = 0; desde < 5 * tramo; desde += tramo) {
-          const filas2 = await todas2(
+          const filas3 = await todas2(
             ctx.cliente.base("app"),
             `SELECT p.id, p.texto FROM publicaciones p JOIN publicaciones_fts f ON f.rowid = p.rowid
          WHERE ${indice.map(() => "f.texto LIKE ?").join(" AND ")} AND ${palabras3.map(() => "(f.texto GLOB ? OR f.texto GLOB ? OR f.texto GLOB ?)").join(" AND ")}
@@ -44480,11 +44480,11 @@ var init_busqueda = __esm({
             tramo,
             desde
           );
-          for (const f2 of filas2) if (out2.length < limite && pasa(f2)) out2.push({ id: String(f2.id) });
-          if (out2.length >= limite || filas2.length < tramo) return out2;
+          for (const f2 of filas3) if (out2.length < limite && pasa(f2)) out2.push({ id: String(f2.id) });
+          if (out2.length >= limite || filas3.length < tramo) return out2;
         }
       }
-      const filas = await todas2(
+      const filas2 = await todas2(
         ctx.cliente.base("app"),
         `SELECT p.id, p.texto FROM publicaciones p
      WHERE p.oculta = 0 AND p.vence_en > ?${indice.map(() => " AND p.rowid IN (SELECT rowid FROM publicaciones_fts WHERE texto LIKE ?)").join("")}
@@ -44493,7 +44493,7 @@ var init_busqueda = __esm({
         ...indice
       );
       const out = [];
-      for (const f2 of filas) {
+      for (const f2 of filas2) {
         if (pasa(f2)) out.push({ id: String(f2.id) });
         if (out.length >= limite) break;
       }
@@ -44532,8 +44532,8 @@ var init_busqueda = __esm({
         const relleno = await soloDeLaCuenta(db3, ctx.bases.fondo ?? null, await leer3(faltan, porLocal + EXTRA_POR_LOCAL), void 0, [], cache);
         quedan = [...quedan.filter((f2) => !faltan.includes(String(f2.restaurante_id))), ...relleno].sort((x2, y2) => cmp(x2.restaurante_id, y2.restaurante_id) || Number(x2.i) - Number(y2.i));
       }
-      const filas = renumerar(quedan, (f2) => String(f2.restaurante_id), () => porLocal);
-      return filas.map((f2) => ({ ...sinCampos(f2, "ig_local", "origen", "i"), copia: f2.copia ? aMedios(String(f2.copia)) : null }));
+      const filas2 = renumerar(quedan, (f2) => String(f2.restaurante_id), () => porLocal);
+      return filas2.map((f2) => ({ ...sinCampos(f2, "ig_local", "origen", "i"), copia: f2.copia ? aMedios(String(f2.copia)) : null }));
     };
     cmp = (x2, y2) => String(x2) < String(y2) ? -1 : String(x2) > String(y2) ? 1 : 0;
     medios_de_locales = async (ctx, a2) => {
@@ -44556,7 +44556,7 @@ var init_busqueda = __esm({
       const tri = [...trigramas(texto5)].map((t2) => t2.trim()).filter((t2) => t2.length === 3);
       if (!tri.length) return [];
       const match = [...new Set(tri)].map((t2) => `"${t2.replace(/"/g, "")}"`).join(" OR ");
-      const filas = await todas2(
+      const filas2 = await todas2(
         ctx.cliente.base("app"),
         `SELECT r.id, r.nombre, r.zona, r.estado, r.lat, r.lng, r.es_cadena, v.puntaje AS _puntaje, lp.nivel AS _nivel, rp.distinciones AS _distinciones, rp.seleccion AS _seleccion
      FROM restaurantes r ${CON_RANKING}
@@ -44565,7 +44565,7 @@ var init_busqueda = __esm({
       );
       const lugar2 = lista(a2.p_lugar);
       const parecido = (f2) => wordSimilarity(texto5, ` ${String(f2.nombre ?? "")}`);
-      const con2 = filas.map((f2) => ({ f: f2, s: parecido(f2), l: lugar2.filter((l2) => ` ${String(f2.zona ?? "")}`.includes(l2)).length, d: distancia2(f2.lat, f2.lng, a2.p_lat, a2.p_lng) })).filter((x2) => x2.s >= 0.45);
+      const con2 = filas2.map((f2) => ({ f: f2, s: parecido(f2), l: lugar2.filter((l2) => ` ${String(f2.zona ?? "")}`.includes(l2)).length, d: distancia2(f2.lat, f2.lng, a2.p_lat, a2.p_lng) })).filter((x2) => x2.s >= 0.45);
       if (!con2.length) return [];
       con2.sort((x2, y2) => y2.l - x2.l || y2.s - x2.s || Number(y2.f.estado === "activo") - Number(x2.f.estado === "activo") || nullsAlFinal(x2.d, y2.d));
       const pocos = con2.slice(0, 300);
@@ -44668,8 +44668,8 @@ var init_busqueda = __esm({
         const propia = aMedios(String(p2.media_url));
         return urlChicaR2(propia) ?? propia;
       };
-      const filas = conKm.map((c2) => ({ ...c2, miniatura: miniatura(c2.id), puntaje: puntaje.get(String(c2.id)) ?? 0 }));
-      const ordenadas = ordenarPorRelevancia(filas, texto5, (f2) => ({
+      const filas2 = conKm.map((c2) => ({ ...c2, miniatura: miniatura(c2.id), puntaje: puntaje.get(String(c2.id)) ?? 0 }));
+      const ordenadas = ordenarPorRelevancia(filas2, texto5, (f2) => ({
         nombre: String(f2.nombre ?? ""),
         ...senalesDeFila(insumos.get(String(f2.id)) ?? {}, ""),
         esCadena: Boolean(f2.es_cadena),
@@ -45042,13 +45042,13 @@ var init_comensal = __esm({
     alcance_dispositivo = async (ctx, a2) => {
       const db3 = ctx.cliente.base("app");
       const tope = Math.max(1, Math.min(Number(a2.p_tope ?? 500) || 500, 5e3));
-      const filas = (await db3.prepare(
+      const filas2 = (await db3.prepare(
         `SELECT d.comensal_id, o.id FROM dispositivos d
              LEFT JOIN dispositivos o ON d.comensal_id IS NOT NULL AND o.comensal_id = d.comensal_id
             WHERE d.id = ? ORDER BY o.creado_en DESC LIMIT ?`
       ).bind(String(a2.p_dispositivo ?? ""), tope).all()).results ?? [];
-      const comensal = filas[0]?.comensal_id ?? null;
-      return { comensal_id: comensal, dispositivos: comensal ? filas.map((f2) => String(f2.id)).filter((x2) => x2 && x2 !== "null") : [] };
+      const comensal = filas2[0]?.comensal_id ?? null;
+      return { comensal_id: comensal, dispositivos: comensal ? filas2.map((f2) => String(f2.id)).filter((x2) => x2 && x2 !== "null") : [] };
     };
   }
 });
@@ -46027,7 +46027,7 @@ var init_panel = __esm({
     sumar_items_comanda = async (ctx, a2) => {
       const items = Array.isArray(a2.p_items) ? a2.p_items.slice(0, 200) : [];
       if (!items.length) return [];
-      const filas = await todas2(
+      const filas2 = await todas2(
         ctx.cliente.base("app"),
         `INSERT INTO comanda_items (id, comanda_id, restaurante_id, plato_id, plato_salon_id, nombre, precio, cantidad, modificadores, nota, estado, lista_en, destino, creado_en, creado_por)
      SELECT json_extract(value, '$.id'), ?2, ?1, json_extract(value, '$.plato_id'), json_extract(value, '$.plato_salon_id'), json_extract(value, '$.nombre'),
@@ -46041,7 +46041,7 @@ var init_panel = __esm({
         a2.p_comanda,
         JSON.stringify(items)
       );
-      return filas.map((f2) => f2.id);
+      return filas2.map((f2) => f2.id);
     };
     faltaMigracion2 = (e2) => /no such (table|column)|has no column named/i.test(String(e2?.message ?? e2));
     opciones_de_platos = async (ctx, a2) => {
@@ -46295,10 +46295,10 @@ async function copiarALiviana(ctx, cambios3, todos, rango = null) {
       const sinCopiar = rango ? await todas2(fondo, "SELECT id FROM auditoria_locales_liviana WHERE nivel_imagen IS NULL AND id >= ?1 AND (?2 IS NULL OR id < ?2) LIMIT ?3", rango.desde, rango.hasta, TOPE_SIN_COPIAR) : await todas2(fondo, "SELECT id FROM auditoria_locales_liviana WHERE nivel_imagen IS NULL LIMIT ?", TOPE_SIN_COPIAR);
       for (const f2 of sinCopiar) if (!porId.has(String(f2.id))) porId.set(String(f2.id), [todos.niveles.get(String(f2.id)) ?? 0, todos.cadena.get(String(f2.id)) ?? null]);
     }
-    const filas = [...porId].map(([id, [n3, c2]]) => [id, n3, c2]);
+    const filas2 = [...porId].map(([id, [n3, c2]]) => [id, n3, c2]);
     let conCadena = true;
-    for (let i2 = 0; i2 < filas.length; i2 += 500) {
-      const tanda = json(filas.slice(i2, i2 + 500));
+    for (let i2 = 0; i2 < filas2.length; i2 += 500) {
+      const tanda = json(filas2.slice(i2, i2 + 500));
       if (conCadena)
         try {
           await fondo.prepare(
@@ -46322,13 +46322,13 @@ async function copiarALiviana(ctx, cambios3, todos, rango = null) {
 }
 async function escribir(ctx, { niveles, cadena }, alcance, rango = null) {
   const app = ctx.cliente.base("app");
-  const filas = [...niveles].map(([restaurante_id, nivel]) => ({ restaurante_id, nivel, cadena: cadena.get(restaurante_id) ?? null }));
-  const borrar = alcance ? await app.prepare("DELETE FROM niveles_imagen_actual WHERE restaurante_id IN (SELECT value FROM json_each(?)) AND restaurante_id NOT IN (SELECT json_extract(value, '$.restaurante_id') FROM json_each(?)) RETURNING restaurante_id").bind(json(alcance), json(filas)).all() : await app.prepare("DELETE FROM niveles_imagen_actual WHERE restaurante_id NOT IN (SELECT json_extract(value, '$.restaurante_id') FROM json_each(?)) RETURNING restaurante_id").bind(json(filas)).all();
+  const filas2 = [...niveles].map(([restaurante_id, nivel]) => ({ restaurante_id, nivel, cadena: cadena.get(restaurante_id) ?? null }));
+  const borrar = alcance ? await app.prepare("DELETE FROM niveles_imagen_actual WHERE restaurante_id IN (SELECT value FROM json_each(?)) AND restaurante_id NOT IN (SELECT json_extract(value, '$.restaurante_id') FROM json_each(?)) RETURNING restaurante_id").bind(json(alcance), json(filas2)).all() : await app.prepare("DELETE FROM niveles_imagen_actual WHERE restaurante_id NOT IN (SELECT json_extract(value, '$.restaurante_id') FROM json_each(?)) RETURNING restaurante_id").bind(json(filas2)).all();
   let cambios3 = 0;
   const copiar = (borrar.results ?? []).map((b2) => [String(b2.restaurante_id), 0, null]);
   let conCadena = true;
-  for (let i2 = 0; i2 < filas.length; i2 += 500) {
-    const tanda = json(filas.slice(i2, i2 + 500));
+  for (let i2 = 0; i2 < filas2.length; i2 += 500) {
+    const tanda = json(filas2.slice(i2, i2 + 500));
     let r2 = null;
     if (conCadena)
       try {
@@ -46354,10 +46354,10 @@ async function escribir(ctx, { niveles, cadena }, alcance, rango = null) {
     for (const x2 of r2.results ?? []) copiar.push([String(x2.restaurante_id), Number(x2.nivel), x2.cadena == null ? null : Number(x2.cadena)]);
   }
   await copiarALiviana(ctx, copiar, alcance && !rango ? null : { niveles, cadena }, rango);
-  return { borrados: borrar.results?.length ?? 0, cambios: cambios3, n: filas.length };
+  return { borrados: borrar.results?.length ?? 0, cambios: cambios3, n: filas2.length };
 }
-async function anotarEstado(fondo, fila, completoEn, ms5, filas, cambios3) {
-  await fondo.prepare("INSERT INTO niveles_imagen_estado (id, completo_en, ms, filas, cambios) VALUES (?, ?, ?, ?, ?) ON CONFLICT (id) DO UPDATE SET completo_en = excluded.completo_en, ms = excluded.ms, filas = excluded.filas, cambios = excluded.cambios").bind(fila, completoEn, ms5, filas, cambios3).run();
+async function anotarEstado(fondo, fila, completoEn, ms5, filas2, cambios3) {
+  await fondo.prepare("INSERT INTO niveles_imagen_estado (id, completo_en, ms, filas, cambios) VALUES (?, ?, ?, ?, ?) ON CONFLICT (id) DO UPDATE SET completo_en = excluded.completo_en, ms = excluded.ms, filas = excluded.filas, cambios = excluded.cambios").bind(fila, completoEn, ms5, filas2, cambios3).run();
 }
 var VISIBLE2, cuentaDe, TOPE_SIN_COPIAR, faltaColumna, PLATAFORMAS, TOPE_PENDIENTES, TRAMO_COMPLETA, VIGENCIA_COMPLETA_MS, niveles_imagen_refrescar, niveles_imagen_refrescar_pasos, niveles_imagen_refrescar_paso, RPCS_NIVELES;
 var init_imagen = __esm({
@@ -46411,9 +46411,9 @@ var init_imagen = __esm({
     niveles_imagen_refrescar_pasos = async (ctx) => {
       const ids = (await todas2(ctx.cliente.base("app"), "SELECT id FROM restaurantes ORDER BY id")).map((r2) => String(r2.id));
       const inicio = ahora2();
-      const cortes = [""];
-      for (let i2 = TRAMO_COMPLETA; i2 < ids.length; i2 += TRAMO_COMPLETA) cortes.push(ids[i2]);
-      return cortes.map((desde, i2) => ({ p_desde: desde, p_hasta: cortes[i2 + 1] ?? null, p_inicio: inicio, p_ultimo: i2 === cortes.length - 1 }));
+      const cortes2 = [""];
+      for (let i2 = TRAMO_COMPLETA; i2 < ids.length; i2 += TRAMO_COMPLETA) cortes2.push(ids[i2]);
+      return cortes2.map((desde, i2) => ({ p_desde: desde, p_hasta: cortes2[i2 + 1] ?? null, p_inicio: inicio, p_ultimo: i2 === cortes2.length - 1 }));
     };
     niveles_imagen_refrescar_paso = async (ctx, a2) => {
       const t0 = Date.now();
@@ -46528,7 +46528,7 @@ var init_back = __esm({
       const fondo = ctx.cliente.base("fondo");
       const limite = entre(a2.p_limite, 100, 1, 500);
       const recientes = new Set((await todas2(fondo, "SELECT restaurante_id FROM links_buscados WHERE buscado_en > ?", ahora2(Date.now() - 60 * DIA))).map((x2) => x2.restaurante_id));
-      const filas = await todas2(
+      const filas2 = await todas2(
         app,
         `SELECT r.id, r.nombre, r.web, r.facebook, r.tiktok, r.telefono, r.carta_url FROM instagram_perfiles p JOIN restaurantes r ON r.id = p.restaurante_id
      WHERE p.bio_procesada_en IS NOT NULL AND coalesce(p.error, '') = '' AND coalesce(r.web, '') <> ''
@@ -46537,17 +46537,17 @@ var init_back = __esm({
      ORDER BY p.bio_procesada_en DESC`
       );
       const noEsWeb = /(instagram\.com|facebook\.com|linktr\.ee|wa\.me|wa\.link|whatsapp|tiktok\.com|google\.|goo\.gl|pedidosya|rappi)/i;
-      return filas.filter((r2) => !noEsWeb.test(String(r2.web)) && !recientes.has(r2.id)).slice(0, limite);
+      return filas2.filter((r2) => !noEsWeb.test(String(r2.web)) && !recientes.has(r2.id)).slice(0, limite);
     };
     aplicar_ficha_puntajes = async (ctx, a2) => {
-      const filas = typeof a2.p_filas === "string" ? JSON.parse(a2.p_filas) : a2.p_filas;
+      const filas2 = typeof a2.p_filas === "string" ? JSON.parse(a2.p_filas) : a2.p_filas;
       const r2 = await todas2(
         ctx.cliente.base("app"),
         `UPDATE restaurantes SET ficha_puntaje = (SELECT json_extract(value, '$.puntaje') FROM json_each(?1) WHERE json_extract(value, '$.id') = restaurantes.id)
      WHERE id IN (SELECT json_extract(value, '$.id') FROM json_each(?1))
        AND ficha_puntaje IS NOT (SELECT json_extract(value, '$.puntaje') FROM json_each(?1) WHERE json_extract(value, '$.id') = restaurantes.id)
      RETURNING id`,
-        json(filas ?? [])
+        json(filas2 ?? [])
       );
       return r2.length;
     };
@@ -46661,13 +46661,13 @@ async function porTandas(ids, n3, f2) {
   for (let i2 = 0; i2 < ids.length; i2 += n3) out.push(...await f2(ids.slice(i2, i2 + n3)));
   return out;
 }
-async function escribirFilas(db3, tabla, columnas3, filas, clave2, tanda = 400) {
+async function escribirFilas(db3, tabla, columnas3, filas2, clave2, tanda = 400) {
   let n3 = 0;
   const sel = columnas3.map((_2, i2) => `json_extract(value, '$[${i2}]')`).join(", ");
   const upd = clave2 ? ` ON CONFLICT ("${clave2}") DO UPDATE SET ${columnas3.filter((c2) => c2 !== clave2).map((c2) => `"${c2}" = excluded."${c2}"`).join(", ")}` : "";
   const sql2 = `INSERT INTO ${tabla} (${columnas3.map((c2) => `"${c2}"`).join(", ")}) SELECT ${sel} FROM json_each(?) WHERE 1${upd}`;
-  for (let i2 = 0; i2 < filas.length; i2 += tanda) {
-    const parte = filas.slice(i2, i2 + tanda).map((f2) => f2.map((v2) => typeof v2 === "boolean" ? Number(v2) : v2 === void 0 ? null : v2));
+  for (let i2 = 0; i2 < filas2.length; i2 += tanda) {
+    const parte = filas2.slice(i2, i2 + tanda).map((f2) => f2.map((v2) => typeof v2 === "boolean" ? Number(v2) : v2 === void 0 ? null : v2));
     n3 += await correr2(db3, sql2, JSON.stringify(parte));
   }
   return n3;
@@ -46687,10 +46687,10 @@ async function todasPorId(db3, select, pagina2 = 8e3) {
   const fuera = [];
   let ultimo = "";
   for (; ; ) {
-    const filas = await todas2(db3, `${select} WHERE id > ? ORDER BY id LIMIT ${pagina2}`, ultimo);
-    fuera.push(...filas);
-    if (filas.length < pagina2) return fuera;
-    ultimo = String(filas[filas.length - 1].id);
+    const filas2 = await todas2(db3, `${select} WHERE id > ? ORDER BY id LIMIT ${pagina2}`, ultimo);
+    fuera.push(...filas2);
+    if (filas2.length < pagina2) return fuera;
+    ultimo = String(filas2[filas2.length - 1].id);
   }
 }
 async function auditoriaCalcular(ctx, ids) {
@@ -46865,9 +46865,9 @@ async function auditoriaCalcular(ctx, ids) {
       puesto_sin_foto: null
     };
   });
-  const numerar = (filas, orden, poner) => {
+  const numerar = (filas2, orden, poner) => {
     const grupos = /* @__PURE__ */ new Map();
-    for (const x2 of filas) {
+    for (const x2 of filas2) {
       const k2 = kZona(x2.b.zona_tipo, x2.b.zona_feed);
       const g2 = grupos.get(k2) ?? [];
       g2.push(x2);
@@ -47062,7 +47062,7 @@ async function conCanalYoutube(ctx, ids) {
   const [f2, v2] = enLista("restaurante_id", ids);
   return new Set((await todas2(ctx.cliente.base("fondo"), `SELECT DISTINCT restaurante_id FROM youtube_canales WHERE uploads <> '' AND ${f2}`, v2)).map((y2) => String(y2.restaurante_id)));
 }
-async function filasLivianasCompletas(ctx, filas) {
+async function filasLivianasCompletas(ctx, filas2) {
   const desde = ahora2(Date.now() - 30 * DIA);
   const ev = /* @__PURE__ */ new Map();
   for (const [base2, tabla] of [["app", "eventos_feed"], ["fondo", "eventos_app"]])
@@ -47070,13 +47070,13 @@ async function filasLivianasCompletas(ctx, filas) {
       ev.set(String(e2.zona), (ev.get(String(e2.zona)) ?? 0) + Number(e2.n));
   const kz = (f2) => `${f2.zona_tipo}\0${f2.zona_feed ?? ""}`;
   const cuentasZona = /* @__PURE__ */ new Map();
-  for (const f2 of filas) {
+  for (const f2 of filas2) {
     const s2 = cuentasZona.get(kz(f2)) ?? /* @__PURE__ */ new Set();
     if (f2.cuenta_ig !== "" && f2.con_publicaciones) s2.add(String(f2.cuenta_ig));
     cuentasZona.set(kz(f2), s2);
   }
   const yt2 = await conCanalYoutube(ctx, null);
-  const x2 = filas.map((f2) => ({
+  const x2 = filas2.map((f2) => ({
     ...f2,
     eventos_zona_30d: f2.zona_feed == null ? 0 : ev.get(`${f2.zona_tipo}:${f2.zona_feed}`) ?? 0,
     zona_en_selector: (cuentasZona.get(kz(f2))?.size ?? 0) >= 3,
@@ -47120,7 +47120,7 @@ async function refrescarHistorial(ctx, t0) {
        ${PROBLEMAS.map(([k2, c2]) => `count(*) FILTER (WHERE ${c2} = 1) AS "p_${k2}"`).join(", ")}
      FROM auditoria_locales_liviana`
   ))[0];
-  const cortes = {};
+  const cortes2 = {};
   for (const g2 of await todas2(
     fondo,
     `SELECT dim, valor, count(*) AS total, sum(estado_visual = 'video') AS video, sum(estado_visual = 'foto') AS foto, sum(estado_visual = 'nada') AS nada, sum(en_feed) AS feed
@@ -47132,8 +47132,8 @@ async function refrescarHistorial(ctx, t0) {
        UNION ALL SELECT 'provincia', coalesce(provincia, '(sin provincia)'), estado_visual, en_feed FROM auditoria_locales_liviana
      ) d WHERE valor IS NOT NULL GROUP BY dim, valor`
   ))
-    (cortes[String(g2.dim)] ??= []).push({ valor: g2.valor, total: Number(g2.total), video: Number(g2.video), foto: Number(g2.foto), nada: Number(g2.nada), feed: Number(g2.feed) });
-  for (const filas of Object.values(cortes)) filas.sort((a2, b2) => Number(b2.total) - Number(a2.total) || cmpTexto(a2.valor, b2.valor));
+    (cortes2[String(g2.dim)] ??= []).push({ valor: g2.valor, total: Number(g2.total), video: Number(g2.video), foto: Number(g2.foto), nada: Number(g2.nada), feed: Number(g2.feed) });
+  for (const filas2 of Object.values(cortes2)) filas2.sort((a2, b2) => Number(b2.total) - Number(a2.total) || cmpTexto(a2.valor, b2.valor));
   const hoy = diaAr2();
   const fila = {
     fecha: hoy,
@@ -47145,7 +47145,7 @@ async function refrescarHistorial(ctx, t0) {
     visibles_feed: Number(t2.visibles_feed),
     faltantes: Object.fromEntries(FALTANTES.map(([k2]) => [k2, Number(t2[`f_${k2}`])])),
     problemas: Object.fromEntries(PROBLEMAS.map(([k2]) => [k2, Number(t2[`p_${k2}`])])),
-    cortes,
+    cortes: cortes2,
     completitud_nivel: m2.data ?? null,
     segundos: Math.round((Date.now() - t0) / 100) / 10,
     guardado_en: ahora2()
@@ -47259,15 +47259,15 @@ async function ajustarVideosAuditoria(ctx, ids) {
 async function auditoriaRecalcular(ctx, ids) {
   if (!ids.length) return 0;
   if (ids.length > 500) throw errorPg("hasta 500 locales por vez");
-  const filas = await auditoriaFilasLocales(ctx, ids);
-  const n3 = filas.length ? await correr2(
+  const filas2 = await auditoriaFilasLocales(ctx, ids);
+  const n3 = filas2.length ? await correr2(
     ctx.cliente.base("fondo"),
     `UPDATE auditoria_locales_liviana SET ${COLS_RECALCULAR.map((c2, i2) => `"${c2}" = json_extract(j.value, '$[${i2 + 1}]')`).join(", ")},
            se_muestra_mal = (problema_feed_sin_imagen = 1 OR json_extract(j.value, '$[${COLS_RECALCULAR.indexOf("problema_video_vencido") + 1}]') = 1
              OR problema_posible_duplicado = 1 OR json_extract(j.value, '$[${COLS_RECALCULAR.indexOf("problema_cerrado_con_ficha_abierta") + 1}]') = 1
              OR json_extract(j.value, '$[${COLS_RECALCULAR.indexOf("problema_ficha_rota") + 1}]') = 1)
          FROM json_each(?) j WHERE auditoria_locales_liviana.id = json_extract(j.value, '$[0]')`,
-    JSON.stringify(filas.map((f2) => [f2.id, ...COLS_RECALCULAR.map((c2) => typeof f2[c2] === "boolean" ? Number(f2[c2]) : f2[c2] ?? null)]))
+    JSON.stringify(filas2.map((f2) => [f2.id, ...COLS_RECALCULAR.map((c2) => typeof f2[c2] === "boolean" ? Number(f2[c2]) : f2[c2] ?? null)]))
   ) : 0;
   await ajustarVideosAuditoria(ctx, ids);
   return n3;
@@ -47281,8 +47281,8 @@ async function auditoriaReinsertar(ctx, ids) {
   if (faltan.length > 500) throw errorPg("hasta 500 locales por vez");
   const excluidos = await excluidosActivos(ctx, faltan);
   const yt2 = await conCanalYoutube(ctx, faltan);
-  const filas = (await auditoriaFilasLocales(ctx, faltan)).filter((f2) => !excluidos.has(String(f2.id))).map((f2) => ({ ...f2, orden_prioridad: null, eventos_zona_30d: 0, canal_youtube: yt2.has(String(f2.id)), zona_en_selector: false }));
-  const n3 = await escribirFilas(fondo, "auditoria_locales_liviana", COLS_LIVIANA, filas.map((f2) => COLS_LIVIANA.map((c2) => f2[c2])), null);
+  const filas2 = (await auditoriaFilasLocales(ctx, faltan)).filter((f2) => !excluidos.has(String(f2.id))).map((f2) => ({ ...f2, orden_prioridad: null, eventos_zona_30d: 0, canal_youtube: yt2.has(String(f2.id)), zona_en_selector: false }));
+  const n3 = await escribirFilas(fondo, "auditoria_locales_liviana", COLS_LIVIANA, filas2.map((f2) => COLS_LIVIANA.map((c2) => f2[c2])), null);
   await ajustarVideosAuditoria(ctx, faltan);
   return n3;
 }
@@ -47580,10 +47580,10 @@ var init_back_auditoria = __esm({
       const noEx = [];
       const noExisten = [];
       const distintos = [...new Set(ids)].sort(cmpTexto);
-      const filas = new Map((await todas2(app, "SELECT id, nombre, estado, cerrado_motivo, osm_id, google_place_id, lat, lng, fuera_de_rubro_en FROM restaurantes WHERE id IN (SELECT value FROM json_each(?))", json(distintos))).map((r2) => [String(r2.id), r2]));
-      const motivos = await motivosNoExcluibles(ctx, [...filas.keys()]);
+      const filas2 = new Map((await todas2(app, "SELECT id, nombre, estado, cerrado_motivo, osm_id, google_place_id, lat, lng, fuera_de_rubro_en FROM restaurantes WHERE id IN (SELECT value FROM json_each(?))", json(distintos))).map((r2) => [String(r2.id), r2]));
+      const motivos = await motivosNoExcluibles(ctx, [...filas2.keys()]);
       for (const x2 of distintos) {
-        const r2 = filas.get(x2);
+        const r2 = filas2.get(x2);
         if (!r2) {
           noExisten.push(x2);
           continue;
@@ -47667,11 +47667,11 @@ var init_back_auditoria = __esm({
       const categorias = typeof a2.p_categorias === "string" ? JSON.parse(a2.p_categorias) : a2.p_categorias ?? {};
       const limite = Math.max(1, Math.min(a2.p_limite == null ? 5e3 : Number(a2.p_limite), 2e4));
       const revisados = new Set((await todas2(ctx.cliente.base("fondo"), "SELECT restaurante_id FROM locales_rubro_revisados")).map((r2) => String(r2.restaurante_id)));
-      const filas = (await todas2(ctx.cliente.base("app"), "SELECT id, slug, nombre, cocina, barrio, ciudad, provincia, estado, instagram FROM restaurantes WHERE estado <> 'cerrado' AND fuera_de_rubro_en IS NULL")).filter((r2) => !revisados.has(String(r2.id)) && (patron2.test(sinAcentos2(r2.nombre)) || Object.prototype.hasOwnProperty.call(categorias, String(r2.id)))).sort((x2, y2) => cmpTexto(x2.nombre, y2.nombre)).slice(0, limite);
-      const ids = filas.map((r2) => String(r2.id));
+      const filas2 = (await todas2(ctx.cliente.base("app"), "SELECT id, slug, nombre, cocina, barrio, ciudad, provincia, estado, instagram FROM restaurantes WHERE estado <> 'cerrado' AND fuera_de_rubro_en IS NULL")).filter((r2) => !revisados.has(String(r2.id)) && (patron2.test(sinAcentos2(r2.nombre)) || Object.prototype.hasOwnProperty.call(categorias, String(r2.id)))).sort((x2, y2) => cmpTexto(x2.nombre, y2.nombre)).slice(0, limite);
+      const ids = filas2.map((r2) => String(r2.id));
       const nivel = new Map((await porTandas(ids, 500, (t2) => todas2(ctx.cliente.base("fondo"), "SELECT id, nivel FROM auditoria_locales_liviana WHERE id IN (SELECT value FROM json_each(?))", json(t2)))).map((n3) => [String(n3.id), n3.nivel]));
       const motivos = await motivosNoExcluibles(ctx, ids);
-      return filas.map((r2) => {
+      return filas2.map((r2) => {
         const cat = categorias[String(r2.id)];
         return { ...r2, nivel: nivel.get(String(r2.id)) ?? null, categoria: cat == null ? null : typeof cat === "string" ? cat : JSON.stringify(cat), no_excluible: motivos.get(String(r2.id)) ?? null };
       });
@@ -47852,10 +47852,10 @@ async function armarFueraDeRubro(ctx) {
     fondo,
     crudos.filter((c2) => !c2.categoria).map((c2) => c2.id)
   );
-  const filas = filasRubro(crudos, faltan);
-  const bytes2 = JSON.stringify(filas).length;
-  if (bytes2 > TOPE_BYTES_RUBRO) throw new Error(`fuera_de_rubro: la lista pesa ${bytes2} bytes (${filas.length} filas) y no entra en una fila de D1`);
-  return { filas };
+  const filas2 = filasRubro(crudos, faltan);
+  const bytes2 = JSON.stringify(filas2).length;
+  if (bytes2 > TOPE_BYTES_RUBRO) throw new Error(`fuera_de_rubro: la lista pesa ${bytes2} bytes (${filas2.length} filas) y no entra en una fila de D1`);
+  return { filas: filas2 };
 }
 var TOPE_BYTES_RUBRO;
 var init_fuera_de_rubro_armar = __esm({
@@ -48023,9 +48023,9 @@ function sumarPartes(partes) {
 }
 async function tramosTablero(ctx, tamano = TRAMO_TABLERO) {
   const ids = (await todas2(ctx.cliente.base("app"), "SELECT id FROM restaurantes ORDER BY id")).map((r2) => String(r2.id));
-  const cortes = [""];
-  for (let i2 = tamano; i2 < ids.length; i2 += tamano) cortes.push(ids[i2]);
-  return cortes.map((desde, i2) => ({ desde, hasta: cortes[i2 + 1] ?? null }));
+  const cortes2 = [""];
+  for (let i2 = tamano; i2 < ids.length; i2 += tamano) cortes2.push(ids[i2]);
+  return cortes2.map((desde, i2) => ({ desde, hasta: cortes2[i2 + 1] ?? null }));
 }
 async function cierreTablero(ctx, partes) {
   const app = ctx.cliente.base("app");
@@ -48637,8 +48637,8 @@ var init_back_metricas = __esm({
       const filtros = [a2.p_region ?? null, a2.p_provincia ?? null, a2.p_partido ?? null, a2.p_barrio ?? null];
       const cols = `count(*) AS total, ${CAMPOS_MATRIZ.map(([k2, c2]) => `count(*) FILTER (WHERE ${c2}) AS ${k2}`).join(", ")},
     count(*) FILTER (WHERE ${CAMPOS_MATRIZ.map(([, c2]) => c2).join(" AND ")}) AS completos`;
-      const filas = [...await todas2(db3, `SELECT nivel, ${cols} ${BASE3} GROUP BY nivel`, ...filtros), { nivel: "Total", ...await una(db3, `SELECT ${cols} ${BASE3}`, ...filtros) }];
-      const matriz = Object.fromEntries(filas.map(({ nivel, ...resto }) => [nivel, Object.fromEntries(Object.entries(resto).map(([k2, v2]) => [k2, num2(v2)]))]));
+      const filas2 = [...await todas2(db3, `SELECT nivel, ${cols} ${BASE3} GROUP BY nivel`, ...filtros), { nivel: "Total", ...await una(db3, `SELECT ${cols} ${BASE3}`, ...filtros) }];
+      const matriz = Object.fromEntries(filas2.map(({ nivel, ...resto }) => [nivel, Object.fromEntries(Object.entries(resto).map(([k2, v2]) => [k2, num2(v2)]))]));
       const visual = await una(
         db3,
         `SELECT count(*) AS total, count(*) FILTER (WHERE tiene_video = 1) AS video, count(*) FILTER (WHERE tiene_video = 0 AND tiene_foto = 1) AS foto,
@@ -49127,10 +49127,10 @@ async function cupoReservas(ctx, agente, porLocal) {
   if (activas >= max) throw errorPg(`demasiadas_reservas ${activas}/${max}`);
   return { max, activas };
 }
-async function insertarReservas(fondo, paquete, agente, vence, filas, conTipo) {
-  if (!filas.length) return [];
+async function insertarReservas(fondo, paquete, agente, vence, filas2, conTipo) {
+  if (!filas2.length) return [];
   const out = [];
-  for (let i2 = 0; i2 < filas.length; i2 += 300) {
+  for (let i2 = 0; i2 < filas2.length; i2 += 300) {
     out.push(
       ...await todas2(
         fondo,
@@ -49141,7 +49141,7 @@ async function insertarReservas(fondo, paquete, agente, vence, filas, conTipo) {
         paquete,
         agente,
         vence,
-        json(filas.slice(i2, i2 + 300))
+        json(filas2.slice(i2, i2 + 300))
       )
     );
   }
@@ -49172,9 +49172,9 @@ async function valoresIguales(fondo, col, buscado) {
 function conFechas(sql2, desde) {
   return sql2.replaceAll("?d7", `?${desde}`).replaceAll("?d30", `?${desde + 1}`).replaceAll("?d60", `?${desde + 2}`);
 }
-async function insertarFilas(db3, tabla, filas) {
+async function insertarFilas(db3, tabla, filas2) {
   const cols = Object.entries(TABLAS[tabla].columnas);
-  const payload = filas.map((f2) => Object.fromEntries(cols.map(([c2, t2]) => [c2, aSqlite(t2, f2[c2])])));
+  const payload = filas2.map((f2) => Object.fromEntries(cols.map(([c2, t2]) => [c2, aSqlite(t2, f2[c2])])));
   let n3 = 0;
   for (let i2 = 0; i2 < payload.length; i2 += 200) {
     const sql2 = `INSERT INTO ${tabla} (${cols.map(([c2]) => `"${c2}"`).join(", ")})
@@ -49535,15 +49535,15 @@ var init_back_ia = __esm({
         const elegidos = [];
         const pagina2 = Math.max(quiero * 4, 200);
         for (let off = 0, vuelta2 = 0; elegidos.length < quiero && vuelta2 < 20; off += pagina2, vuelta2++) {
-          const filas = await todas2(fondo, sql2, json(p2.filasF), ahora2(t2 - Number(a2.p_dias ?? 0) * DIA), json(p2.importantes), focoCampo, focoNivel, pagina2, off, agentesGratis, trasGratis);
-          const conIg = filas.filter((f2) => !Number(f2.falta_instagram) && !Number(f2.no_comercial)).map((f2) => String(f2.id));
+          const filas2 = await todas2(fondo, sql2, json(p2.filasF), ahora2(t2 - Number(a2.p_dias ?? 0) * DIA), json(p2.importantes), focoCampo, focoNivel, pagina2, off, agentesGratis, trasGratis);
+          const conIg = filas2.filter((f2) => !Number(f2.falta_instagram) && !Number(f2.no_comercial)).map((f2) => String(f2.id));
           const perfiles = /* @__PURE__ */ new Map();
           if (conIg.length)
             for (const ip of await todas2(app, "SELECT restaurante_id, error, actualizado_en, bio_procesada_en, biografia, web FROM instagram_perfiles WHERE restaurante_id IN (SELECT value FROM json_each(?))", json(conIg)))
               perfiles.set(String(ip.restaurante_id), ip);
           const hace7 = ahora2(t2 - 7 * DIA);
           const hace1 = ahora2(t2 - DIA);
-          for (const f2 of filas) {
+          for (const f2 of filas2) {
             if (!Number(f2.falta_instagram) && !Number(f2.no_comercial)) {
               const ip = perfiles.get(String(f2.id));
               const pasa = ip != null && (String(ip.error ?? "") !== "" || String(ip.actualizado_en) < hace7 || (ip.bio_procesada_en != null || ip.biografia === "" && String(ip.web ?? "") === "") && (Boolean(Number(f2.falta_web)) || ip.bio_procesada_en != null && String(ip.bio_procesada_en) < hace1 || Boolean(Number(f2.con_links))));
@@ -49552,7 +49552,7 @@ var init_back_ia = __esm({
             elegidos.push(f2);
             if (elegidos.length >= quiero) break;
           }
-          if (filas.length < pagina2) break;
+          if (filas2.length < pagina2) break;
         }
         const reservas = elegidos.flatMap((l2) => ordenarPorPeso(JSON.parse(String(l2.campos)), p2.peso).map((c2) => ({ r: String(l2.id), c: c2, t: "dato" })));
         return insertarReservas(fondo, a2.p_paquete, a2.p_agente, venceEn(a2.p_horas), reservas, false);
@@ -49566,7 +49566,7 @@ var init_back_ia = __esm({
       const fondo = ctx.cliente.base("fondo");
       return conCandados(fondo, [`ia_agente:${String(a2.p_agente)}`, "ia_tomar_locales"], async () => {
         const { max, activas } = await cupoReservas(ctx, a2.p_agente, true);
-        const filas = await todas2(
+        const filas2 = await todas2(
           fondo,
           `WITH ${F_CAMPOS},
        x AS (
@@ -49589,7 +49589,7 @@ var init_back_ia = __esm({
           ahora2(Date.now() - Number(a2.p_dias ?? 0) * DIA),
           a2.p_forzar === true || a2.p_forzar === "true" ? 1 : 0
         );
-        const elegidos = filas.sort((x2, y2) => ids.indexOf(String(x2.id)) - ids.indexOf(String(y2.id))).slice(0, Math.min(ids.length, max - activas));
+        const elegidos = filas2.sort((x2, y2) => ids.indexOf(String(x2.id)) - ids.indexOf(String(y2.id))).slice(0, Math.min(ids.length, max - activas));
         const reservas = elegidos.flatMap((l2) => ordenarPorPeso(JSON.parse(String(l2.campos)), p2.peso).map((c2) => ({ r: String(l2.id), c: c2, t: "dato" })));
         return insertarReservas(fondo, a2.p_paquete, a2.p_agente, venceEn(a2.p_horas), reservas, false);
       });
@@ -49634,16 +49634,16 @@ var init_back_ia = __esm({
         else {
           const pagina2 = Math.max(quiero * 4, 200);
           for (let off = 0, vuelta2 = 0; cand.length < quiero && vuelta2 < 20; off += pagina2, vuelta2++) {
-            const filas2 = await todas2(fondo, sql2, ...args(pagina2, off));
-            const sin = new Set((await todas2(app, "SELECT id FROM restaurantes WHERE id IN (SELECT value FROM json_each(?)) AND barrio = '' AND ciudad = ''", json(filas2.map((f2) => f2.id)))).map((r2) => String(r2.id)));
-            cand.push(...filas2.filter((f2) => sin.has(String(f2.id))));
-            if (filas2.length < pagina2) break;
+            const filas3 = await todas2(fondo, sql2, ...args(pagina2, off));
+            const sin = new Set((await todas2(app, "SELECT id FROM restaurantes WHERE id IN (SELECT value FROM json_each(?)) AND barrio = '' AND ciudad = ''", json(filas3.map((f2) => f2.id)))).map((r2) => String(r2.id)));
+            cand.push(...filas3.filter((f2) => sin.has(String(f2.id))));
+            if (filas3.length < pagina2) break;
           }
           cand = cand.slice(0, quiero);
         }
         const clave2 = (f2) => !Number(f2.con_pendiente) ? 1 : Number(f2.otro_modelo) ? 0 : 2;
-        const filas = [...cand].sort((x2, y2) => clave2(x2) - clave2(y2)).map((f2) => ({ r: String(f2.id), c: String(a2.p_campo), t: Number(f2.con_pendiente) ? "segunda_opinion" : "dato" }));
-        return insertarReservas(fondo, a2.p_paquete, a2.p_agente, venceEn(a2.p_horas), filas, true);
+        const filas2 = [...cand].sort((x2, y2) => clave2(x2) - clave2(y2)).map((f2) => ({ r: String(f2.id), c: String(a2.p_campo), t: Number(f2.con_pendiente) ? "segunda_opinion" : "dato" }));
+        return insertarReservas(fondo, a2.p_paquete, a2.p_agente, venceEn(a2.p_horas), filas2, true);
       });
     };
     ia_resumen = async (ctx) => {
@@ -49680,7 +49680,7 @@ var init_back_ia = __esm({
       const agente = a2.p_agente ?? null;
       const [d7, d30, d60] = fechasCorte();
       if (a2.p_tabla === "ia_propuestas") {
-        const filas = await todas2(
+        const filas2 = await todas2(
           db3,
           `SELECT p.* FROM ia_propuestas p
        WHERE p.archivado_en IS NULL AND p.estado IN ('aprobada', 'rechazada', 'superada')
@@ -49693,10 +49693,10 @@ var init_back_ia = __esm({
           agente,
           limite
         );
-        return filas.map((f2) => aJsonb("ia_propuestas", f2));
+        return filas2.map((f2) => aJsonb("ia_propuestas", f2));
       }
       if (a2.p_tabla === "ia_propuestas_borrar") {
-        const filas = await todas2(
+        const filas2 = await todas2(
           db3,
           conFechas(
             `SELECT p.*, s.revisado_en AS _superada_en FROM ia_propuestas p LEFT JOIN ia_propuestas s ON s.id = p.superada_por
@@ -49710,15 +49710,15 @@ var init_back_ia = __esm({
           d30,
           d60
         );
-        return filas.map((f2) => aJsonb("ia_propuestas", f2));
+        return filas2.map((f2) => aJsonb("ia_propuestas", f2));
       }
       if (a2.p_tabla === "ia_reservas") {
-        const filas = await todas2(db3, conFechas(`SELECT r.* FROM ia_reservas r WHERE ${RESERVA_BORRABLE} AND (?1 IS NULL OR r.agente_id = ?1) ORDER BY r.id LIMIT ?2`, 3), agente, limite, d7, d30, d60);
-        return filas.map((f2) => aJsonb("ia_reservas", f2));
+        const filas2 = await todas2(db3, conFechas(`SELECT r.* FROM ia_reservas r WHERE ${RESERVA_BORRABLE} AND (?1 IS NULL OR r.agente_id = ?1) ORDER BY r.id LIMIT ?2`, 3), agente, limite, d7, d30, d60);
+        return filas2.map((f2) => aJsonb("ia_reservas", f2));
       }
       if (a2.p_tabla === "ia_uso_diario") {
-        const filas = await todas2(db3, "SELECT u.* FROM ia_uso_diario u WHERE u.fecha < ?1 AND (?2 IS NULL OR u.agente_id = ?2) ORDER BY u.agente_id, u.fecha LIMIT ?3", diaAr2(Date.now() - 30 * DIA), agente, limite);
-        return filas.map((f2) => aJsonb("ia_uso_diario", f2));
+        const filas2 = await todas2(db3, "SELECT u.* FROM ia_uso_diario u WHERE u.fecha < ?1 AND (?2 IS NULL OR u.agente_id = ?2) ORDER BY u.agente_id, u.fecha LIMIT ?3", diaAr2(Date.now() - 30 * DIA), agente, limite);
+        return filas2.map((f2) => aJsonb("ia_uso_diario", f2));
       }
       if (a2.p_tabla === "datos_locales_log") {
         if (a2.p_max_log == null) return [];
@@ -49779,10 +49779,10 @@ var init_back_ia = __esm({
     };
     archivo_restaurar = async (ctx, a2) => {
       const db3 = ctx.cliente.base("fondo");
-      const filas = jsonDe(a2.p_filas) ?? [];
-      if (!Array.isArray(filas)) throw errorPg("p_filas: se esperaba un arreglo");
+      const filas2 = jsonDe(a2.p_filas) ?? [];
+      if (!Array.isArray(filas2)) throw errorPg("p_filas: se esperaba un arreglo");
       if (a2.p_tabla === "ia_propuestas") {
-        const payload = filas.map((f2) => ({ id: f2.id, chequeos: aSqlite("json", f2.chequeos), nota: f2.nota ?? null, fuente_url: f2.fuente_url ?? null }));
+        const payload = filas2.map((f2) => ({ id: f2.id, chequeos: aSqlite("json", f2.chequeos), nota: f2.nota ?? null, fuente_url: f2.fuente_url ?? null }));
         let n3 = 0;
         for (let i2 = 0; i2 < payload.length; i2 += 200)
           n3 += (await todas2(
@@ -49796,20 +49796,20 @@ var init_back_ia = __esm({
         return n3;
       }
       if (a2.p_tabla === "ia_propuestas_borrar") {
-        const n3 = await insertarFilas(db3, "ia_propuestas", filas);
+        const n3 = await insertarFilas(db3, "ia_propuestas", filas2);
         await correr2(
           db3,
           "DELETE FROM ia_aprobadas_min WHERE propuesta_id IN (SELECT value FROM json_each(?)) AND EXISTS (SELECT 1 FROM ia_propuestas p WHERE p.id = ia_aprobadas_min.propuesta_id)",
-          json(filas.map((f2) => f2.id))
+          json(filas2.map((f2) => f2.id))
         );
         return n3;
       }
-      if (a2.p_tabla === "ia_reservas") return insertarFilas(db3, "ia_reservas", filas);
-      if (a2.p_tabla === "ia_uso_diario") return insertarFilas(db3, "ia_uso_diario", filas);
+      if (a2.p_tabla === "ia_reservas") return insertarFilas(db3, "ia_reservas", filas2);
+      if (a2.p_tabla === "ia_uso_diario") return insertarFilas(db3, "ia_uso_diario", filas2);
       if (a2.p_tabla === "datos_locales_log") {
         if (a2.p_max_log == null) throw errorPg("falta la marca de Neon");
         const max = Number(a2.p_max_log);
-        return insertarFilas(ctx.cliente.base("hechos"), "datos_locales_log", filas.filter((f2) => Number(f2.id) <= max));
+        return insertarFilas(ctx.cliente.base("hechos"), "datos_locales_log", filas2.filter((f2) => Number(f2.id) <= max));
       }
       throw errorPg("tabla inv\xE1lida");
     };
@@ -49832,7 +49832,7 @@ var init_back_ia = __esm({
       const cat = await catalogo(db3);
       let nuevos = 0;
       let confirmados = 0;
-      const errores2 = [];
+      const errores = [];
       const ids = [];
       const pendientes = [];
       for (const e2 of hechos) {
@@ -49855,14 +49855,14 @@ var init_back_ia = __esm({
           ids.push(String(e2.entidad_id));
           if (r2.accion !== "omitido") pendientes.push(String(e2.entidad_id));
         } catch (err2) {
-          errores2.push({ hecho: e2, error: err2 instanceof Error ? err2.message : String(err2) });
+          errores.push({ hecho: e2, error: err2 instanceof Error ? err2.message : String(err2) });
         }
       }
       const distintos = [...new Set(ids)];
       if (pendientes.length)
         await correr2(db3, "INSERT INTO hechos_pendientes (entidad, entidad_id, creado_en) SELECT ?, value, ? FROM json_each(?) WHERE true ON CONFLICT DO NOTHING", entidad, ahora2(), json([...new Set(pendientes)]));
       if (bool3(a2.p_resolver ?? true) && distintos.length) await resolverLote(db3, distintos, null, entidad);
-      return { nuevos, confirmados, errores: errores2 };
+      return { nuevos, confirmados, errores };
     };
     resolver_lote = async (ctx, a2) => resolverLote(ctx.cliente.base("hechos"), lista(a2.p_ids), a2.p_atributos == null ? null : lista(a2.p_atributos), String(a2.p_entidad ?? "local"));
     resolver = async (ctx, a2) => {
@@ -49888,8 +49888,8 @@ var init_back_ia = __esm({
       const db3 = ctx.cliente.base("app");
       const por = /* @__PURE__ */ new Map();
       for (let desde = Number.MIN_SAFE_INTEGER; ; ) {
-        const filas = await todas2(db3, `SELECT rowid AS __rid, * FROM ${tabla} WHERE rowid > ? ORDER BY rowid LIMIT 2000`, desde);
-        for (const f2 of filas) {
+        const filas2 = await todas2(db3, `SELECT rowid AS __rid, * FROM ${tabla} WHERE rowid > ? ORDER BY rowid LIMIT 2000`, desde);
+        for (const f2 of filas2) {
           const { __rid, ...fila } = f2;
           desde = Number(__rid);
           const r2 = fila.restaurante_id == null ? null : String(fila.restaurante_id);
@@ -49898,7 +49898,7 @@ var init_back_ia = __esm({
           x2.suma += BigInt(`0x${md53(JSON.stringify(fila)).slice(0, 15)}`);
           por.set(r2, x2);
         }
-        if (filas.length < 2e3) break;
+        if (filas2.length < 2e3) break;
       }
       return [...por].map(([r2, x2]) => [r2, x2.n, md53(`${x2.n}:${x2.suma}`)]);
     };
@@ -49907,9 +49907,9 @@ var init_back_ia = __esm({
       const cadena = enteroDe(a2.p_cadena);
       return conCandados(db3, ["cola_instagram_turno"], async () => {
         const t2 = Math.floor(Date.now() / 1e3);
-        const filas = await todas2(db3, "SELECT mes, consultas FROM uso_apis WHERE fuente = 'cola_ig_turno' AND mes IN ('cadena', 'hasta')");
+        const filas2 = await todas2(db3, "SELECT mes, consultas FROM uso_apis WHERE fuente = 'cola_ig_turno' AND mes IN ('cadena', 'hasta')");
         const v2 = (m2) => {
-          const x2 = filas.find((f2) => f2.mes === m2);
+          const x2 = filas2.find((f2) => f2.mes === m2);
           return x2 == null || x2.consultas == null ? null : Number(x2.consultas);
         };
         const hasta = v2("hasta");
@@ -49991,7 +49991,7 @@ var init_ranking_puestos = __esm({
         json(seleccion)
       );
       const vistos = /* @__PURE__ */ new Set();
-      const filas = crudas.filter((c2) => !vistos.has(String(c2.id)) && Boolean(vistos.add(String(c2.id)))).map((c2) => ({
+      const filas2 = crudas.filter((c2) => !vistos.has(String(c2.id)) && Boolean(vistos.add(String(c2.id)))).map((c2) => ({
         id: String(c2.id),
         slug: c2.slug == null ? null : String(c2.slug),
         nombre: String(c2.nombre ?? ""),
@@ -50015,7 +50015,7 @@ var init_ranking_puestos = __esm({
       }));
       const confirmadas = /* @__PURE__ */ new Map();
       const sumar2 = (id, r2) => (confirmadas.get(id) ?? confirmadas.set(id, []).get(id)).push(r2);
-      const conPremio = filas.filter((f2) => f2.premios.length).map((f2) => f2.id);
+      const conPremio = filas2.filter((f2) => f2.premios.length).map((f2) => f2.id);
       for (const id of seleccion) sumar2(id, { lista: LISTA_SELECCION, distincion: "destacado", edicion: "", puesto: null });
       if (conPremio.length && hayReferentes2) {
         for (let i2 = 0; i2 < conPremio.length; i2 += 500) {
@@ -50028,7 +50028,7 @@ var init_ranking_puestos = __esm({
             sumar2(String(r2.restaurante_id), { lista: String(r2.nombre_lista), distincion: String(r2.distincion ?? ""), edicion: String(r2.edicion ?? ""), puesto: r2.puesto == null ? null : Number(r2.puesto) });
         }
       }
-      const puestos = calcularPuestos(filas, confirmadas);
+      const puestos = calcularPuestos(filas2, confirmadas);
       const calculado = ahora2();
       const sentencias = [];
       for (let i2 = 0; i2 < puestos.length; i2 += 300)
@@ -50244,13 +50244,13 @@ async function prioridadZonas(ctx, zonas) {
   const hace90 = ahora2(t2 - 90 * DIA);
   const refs = /* @__PURE__ */ new Map();
   if (await hayReferentes(ctx)) {
-    const filas2 = await porLotes(
+    const filas3 = await porLotes(
       ids,
       LOTE,
       (l2) => todas2(fondo, "SELECT restaurante_id, nombre_lista, distincion FROM referentes WHERE restaurante_id IN (SELECT value FROM json_each(?)) AND coalesce(match_confianza, 0) >= 0.9", json(l2))
     );
     const acc = /* @__PURE__ */ new Map();
-    for (const f2 of filas2) {
+    for (const f2 of filas3) {
       const id = String(f2.restaurante_id);
       const lista_ = f2.nombre_lista == null ? null : String(f2.nombre_lista);
       const dist = String(f2.distincion ?? "");
@@ -50345,8 +50345,8 @@ async function prioridadZonas(ctx, zonas) {
   );
   const segDe = /* @__PURE__ */ new Map();
   const demanda = /* @__PURE__ */ new Map();
-  const sumarDemanda = (filas2) => {
-    for (const f2 of filas2) demanda.set(String(f2.restaurante_id), (demanda.get(String(f2.restaurante_id)) ?? 0) + Number(f2.peso));
+  const sumarDemanda = (filas3) => {
+    for (const f2 of filas3) demanda.set(String(f2.restaurante_id), (demanda.get(String(f2.restaurante_id)) ?? 0) + Number(f2.peso));
   };
   sumarDemanda(
     await porLotes(
@@ -50454,7 +50454,7 @@ async function prioridadZonas(ctx, zonas) {
     (segmentos.get(k2) ?? segmentos.set(k2, []).get(k2)).push(s2);
   }
   const calculado = ahora2();
-  const filas = [];
+  const filas2 = [];
   for (const seg2 of segmentos.values()) {
     seg2.sort((x2, y2) => y2.puntaje - x2.puntaje || y2.senales_n - x2.senales_n || (x2.id < y2.id ? -1 : x2.id > y2.id ? 1 : 0));
     const vistas = /* @__PURE__ */ new Set();
@@ -50464,7 +50464,7 @@ async function prioridadZonas(ctx, zonas) {
     seg2.forEach((s2, i2) => {
       const ru = cabeza[i2] && !s2.es_s ? ++rankUnidad : null;
       const nivel = s2.es_s ? "S" : ru != null && ru <= Math.ceil(0.2 * unidadesSeg) && s2.puntaje > 0 ? "A" : ru != null && ru <= Math.min(3, Math.ceil(unidadesSeg / 2)) && s2.puntaje >= 10 ? "A" : "B";
-      filas.push({
+      filas2.push({
         id: s2.id,
         puntaje: s2.puntaje,
         nivel,
@@ -50478,7 +50478,7 @@ async function prioridadZonas(ctx, zonas) {
     });
   }
   const sentencias = [];
-  for (let i2 = 0; i2 < filas.length; i2 += 300)
+  for (let i2 = 0; i2 < filas2.length; i2 += 300)
     sentencias.push(
       app.prepare(
         `INSERT INTO locales_prioridad (restaurante_id, puntaje, nivel, segmento_rubro, segmento_zona, provincia, rank_en_zona, locales_en_segmento, componentes, calculado_en)
@@ -50488,10 +50488,10 @@ async function prioridadZonas(ctx, zonas) {
            ON CONFLICT (restaurante_id) DO UPDATE SET puntaje = excluded.puntaje, nivel = excluded.nivel, segmento_rubro = excluded.segmento_rubro,
              segmento_zona = excluded.segmento_zona, provincia = excluded.provincia, rank_en_zona = excluded.rank_en_zona,
              locales_en_segmento = excluded.locales_en_segmento, componentes = excluded.componentes, calculado_en = excluded.calculado_en`
-      ).bind(calculado, json(filas.slice(i2, i2 + 300)))
+      ).bind(calculado, json(filas2.slice(i2, i2 + 300)))
     );
   await escribirTodo(app, sentencias);
-  return filas.length;
+  return filas2.length;
 }
 async function prioridadCerrar(ctx, inicio) {
   const app = ctx.cliente.base("app");
@@ -50731,7 +50731,7 @@ var init_back_completitud = __esm({
       });
       const elegidos = candidatos.slice(0, limite).map((c2) => String(c2.id));
       if (!elegidos.length) return [];
-      const filas = await todas2(
+      const filas2 = await todas2(
         app,
         `SELECT r.id, r.nombre, coalesce(r.web, '') AS web, coalesce(r.instagram, '') AS instagram, coalesce(r.facebook, '') AS facebook,
        coalesce(r.direccion, '') AS direccion, coalesce(r.barrio, '') AS barrio, coalesce(r.ciudad, '') AS ciudad, coalesce(r.provincia, '') AS provincia,
@@ -50739,7 +50739,7 @@ var init_back_completitud = __esm({
      FROM restaurantes r LEFT JOIN locales_prioridad lp ON lp.restaurante_id = r.id WHERE r.id IN (SELECT value FROM json_each(?))`,
         json(elegidos)
       );
-      const porId = new Map(filas.map((f2) => [String(f2.id), f2]));
+      const porId = new Map(filas2.map((f2) => [String(f2.id), f2]));
       return elegidos.map((id) => ({ ...porId.get(id), nivel_imagen: niveles.get(id), intentos: Number(cascada.get(id)?.intentos ?? 0) }));
     };
     fotos_ig_por_renovar = async (ctx, a2) => {
@@ -50955,11 +50955,11 @@ function localesConInstagram(app) {
   return valor;
 }
 async function leerLocalesConInstagram(app) {
-  const filas = await todas2(
+  const filas2 = await todas2(
     app,
     "SELECT id, instagram, estado, barrio, ciudad, provincia, estado_vida, fuera_de_rubro_en, instagram_fuente FROM restaurantes INDEXED BY restaurantes_instagram_idx WHERE instagram <> '' AND estado <> 'cerrado'"
   );
-  return filas.map((r2) => ({
+  return filas2.map((r2) => ({
     id: String(r2.id),
     u: usuarioInstagram(r2.instagram),
     estado: String(r2.estado ?? ""),
@@ -51015,9 +51015,9 @@ async function pubsPorLocal(ctx, ids, resumen = true) {
       max(CASE WHEN x.plataforma = 'instagram' AND x.tipo IS NOT 'video' AND x.actualizado_en >= strftime('%Y-%m-%dT%H:%M:%fZ', p.actualizado_en, '-30 minutes') THEN x.vence_en END) AS ult_foto
     FROM publicaciones x LEFT JOIN instagram_perfiles p ON p.restaurante_id = x.restaurante_id
     WHERE x.oculta = 0 AND x.restaurante_id IS NOT NULL ${filtro} GROUP BY x.restaurante_id`;
-  const filas = ids ? await porLotes2(ids, 500, (l2) => todas2(app, SQL2("AND x.restaurante_id IN (SELECT value FROM json_each(?))"), json(l2))) : await todas2(app, SQL2(""));
+  const filas2 = ids ? await porLotes2(ids, 500, (l2) => todas2(app, SQL2("AND x.restaurante_id IN (SELECT value FROM json_each(?))"), json(l2))) : await todas2(app, SQL2(""));
   const out = /* @__PURE__ */ new Map();
-  for (const f2 of filas)
+  for (const f2 of filas2)
     out.set(String(f2.id), { con_video: Number(f2.con_video) === 1, con_ig: Number(f2.con_ig) === 1, max_vence_ig: ms2(f2.max_vence_ig), ult_video: ms2(f2.ult_video), ult_foto: ms2(f2.ult_foto) });
   if (resumen) {
     const fondo = ctx.cliente.base("fondo");
@@ -51078,7 +51078,7 @@ var init_cola_instagram = __esm({
       const primerasDeZona = a2.p_primeras_de_zona == null ? 40 : Number(a2.p_primeras_de_zona);
       const pedidos = new Set(a2.p_ids == null ? [] : lista(a2.p_ids));
       const desdeDemanda = ahora2(t2 - diasDemanda * DIA);
-      const filas = await localesConInstagram(app);
+      const filas2 = await localesConInstagram(app);
       const niveles = await nivelesSA(app);
       const premios = await premiados(app);
       const perfiles = new Map(
@@ -51092,7 +51092,7 @@ var init_cola_instagram = __esm({
       const pubs = await pubsPorLocal(ctx, null);
       const eventos = new Set((await todas2(app, "SELECT DISTINCT restaurante_id FROM eventos_feed WHERE creado_en > ? AND restaurante_id IS NOT NULL", desdeDemanda)).map((e2) => String(e2.restaurante_id)));
       const eventosApp = modo === "nuevas" ? new Set((await todas2(fondo, "SELECT DISTINCT restaurante_id FROM eventos_app WHERE restaurante_id IS NOT NULL AND creado_en > ?", desdeDemanda)).map((e2) => String(e2.restaurante_id))) : /* @__PURE__ */ new Set();
-      const base2 = filas.map((f2) => {
+      const base2 = filas2.map((f2) => {
         const nivel = niveles.get(f2.id);
         return {
           ...f2,
@@ -51192,7 +51192,7 @@ var init_cola_instagram = __esm({
           cuentasConContenido: conContenido.size,
           activas: [...conContenido].filter((u2) => activas.has(u2)).length,
           activasPorVistas: porVistas.size,
-          filas: filas.length
+          filas: filas2.length
         },
         filas: salida
       };
@@ -51202,10 +51202,10 @@ var init_cola_instagram = __esm({
       const zonas = lista(a2.p_zonas);
       const ciudades = lista(a2.p_ciudades);
       const limite = a2.p_limite == null ? 400 : Math.trunc(Number(a2.p_limite));
-      const filas = await localesConInstagram(app);
+      const filas2 = await localesConInstagram(app);
       const niveles = await nivelesSA(app);
       const vigentes3 = new Set((await todas2(app, "SELECT usuario FROM instagram_cuentas WHERE validada_en > ?", ahora2(Date.now() - 60 * DIA))).map((c2) => String(c2.usuario)));
-      const orden = filas.filter((f2) => f2.u !== "").map((f2) => {
+      const orden = filas2.filter((f2) => f2.u !== "").map((f2) => {
         const nivel = niveles.get(f2.id);
         return { id: f2.id, u: f2.u, zona: zonaCola(f2, nivel, zonas, ciudades), rango: nivel === "S" ? 0 : nivel === "A" ? 1 : 2 };
       }).sort((x2, y2) => x2.zona - y2.zona || x2.rango - y2.rango || cmp2(x2.id, y2.id));
@@ -51507,11 +51507,11 @@ var init_faltantes = __esm({
     faltantes_base = async (ctx) => {
       const app = ctx.cliente.base("app");
       const hoy = { fecha: diaAr2(), S: vacio2(), A: vacio2(), B: vacio2() };
-      const filas = await todas2(app, SQL.replace("/*CADENA*/", CON_CADENA)).catch((e2) => {
+      const filas2 = await todas2(app, SQL.replace("/*CADENA*/", CON_CADENA)).catch((e2) => {
         if (!/no such column: n?\.?cadena/.test(String(e2))) throw e2;
         return todas2(app, SQL.replace("/*CADENA*/", ""));
       });
-      for (const f2 of filas) {
+      for (const f2 of filas2) {
         const niv = ["S", "A", "B"].includes(String(f2.niv)) ? f2.niv : "B";
         const c2 = hoy[niv];
         c2.total += Number(f2.total);
@@ -51809,26 +51809,26 @@ var init_promos_bancarias = __esm({
       const db3 = ctx.cliente.base("app");
       if (!db3.batch) throw new Error("rpc compacto_drenar: la base no tiene batch");
       const max = Math.min(500, Math.max(1, Number(a2.p_max ?? 200)));
-      const filas = (await db3.prepare("SELECT p.rowid_local AS id, p.version AS version, r.nombre AS nombre FROM restaurantes_compacto_pendientes p LEFT JOIN restaurantes r ON r.rowid = p.rowid_local LIMIT ?").bind(max).all()).results ?? [];
-      if (filas.length) {
+      const filas2 = (await db3.prepare("SELECT p.rowid_local AS id, p.version AS version, r.nombre AS nombre FROM restaurantes_compacto_pendientes p LEFT JOIN restaurantes r ON r.rowid = p.rowid_local LIMIT ?").bind(max).all()).results ?? [];
+      if (filas2.length) {
         const sigue = "EXISTS (SELECT 1 FROM restaurantes_compacto_pendientes p WHERE p.rowid_local = ?1 AND p.version = ?2)";
-        const pasos = filas.flatMap((f2) => [
+        const pasos = filas2.flatMap((f2) => [
           db3.prepare(`DELETE FROM restaurantes_compacto_fts WHERE rowid = ?1 AND ${sigue}`).bind(f2.id, f2.version),
           ...f2.nombre == null ? [] : [db3.prepare(`INSERT INTO restaurantes_compacto_fts (rowid, nombre) SELECT ?1, ?3 WHERE ${sigue}`).bind(f2.id, f2.version, nombreCompacto(f2.nombre))],
           db3.prepare("DELETE FROM restaurantes_compacto_pendientes WHERE rowid_local = ?1 AND version = ?2").bind(f2.id, f2.version)
         ]);
         const porLocal = (f2) => f2.nombre == null ? 2 : 3;
-        for (let i2 = 0, k2 = 0; i2 < filas.length; ) {
+        for (let i2 = 0, k2 = 0; i2 < filas2.length; ) {
           let n3 = 0;
           let j2 = i2;
-          while (j2 < filas.length && n3 + porLocal(filas[j2]) <= 300) n3 += porLocal(filas[j2++]);
+          while (j2 < filas2.length && n3 + porLocal(filas2[j2]) <= 300) n3 += porLocal(filas2[j2++]);
           await db3.batch(pasos.slice(k2, k2 + n3));
           k2 += n3;
           i2 = j2;
         }
       }
       const quedan = await una(db3, "SELECT EXISTS (SELECT 1 FROM restaurantes_compacto_pendientes) AS hay");
-      return { procesados: filas.length, quedan: Number(quedan?.hay ?? 0) === 1 };
+      return { procesados: filas2.length, quedan: Number(quedan?.hay ?? 0) === 1 };
     };
     compacto_estado = async (ctx) => {
       const db3 = ctx.cliente.base("app");
@@ -52406,7 +52406,7 @@ var init_descuento_clasico = __esm({
       sacado_en: d2.sacado_en,
       sin_efecto: d2.sin_efecto
     });
-    coberturaDe = (filas) => filas?.length ? { descuentos: filas.map(descuentoDeFila) } : void 0;
+    coberturaDe = (filas2) => filas2?.length ? { descuentos: filas2.map(descuentoDeFila) } : void 0;
     PIN_FALLOS_PANEL = 5;
     PIN_FALLOS_LOCAL = 3 * PIN_FALLOS_PANEL;
     PIN_BLOQUEO_PANEL_MS = 5 * 6e4;
@@ -52491,9 +52491,9 @@ var init_impresion_puesto = __esm({
 });
 
 // src/datos/rpc/impresion.ts
-function inicioDe(filas, ahora4, solapeMs) {
+function inicioDe(filas2, ahora4, solapeMs) {
   let menor = Infinity;
-  for (const f2 of filas) {
+  for (const f2 of filas2) {
     const r2 = Number(f2.r);
     if (Date.parse(String(f2.creado_en)) <= ahora4 - solapeMs) return r2;
     menor = Math.min(menor, r2);
@@ -52569,8 +52569,8 @@ var init_impresion = __esm({
       const pe2 = Number(a2.p_eventos);
       let eventos = a2.p_eventos == null || !Number.isSafeInteger(pe2) || pe2 < 0 ? null : pe2;
       const ronda = () => conEventos ? todas2(db3, sql2, local, desde, hoy ?? "", ayer ?? "", eventos ?? Number.MAX_SAFE_INTEGER) : todas2(db3, sql2, local, desde, hoy ?? "", ayer ?? "");
-      let filas = await ronda();
-      let info2 = filas.find((f2) => f2.k === "info");
+      let filas2 = await ronda();
+      let info2 = filas2.find((f2) => f2.k === "info");
       const tope = Number(info2?.r ?? 0);
       const ancla = typeof a2.p_ancla === "string" && a2.p_ancla ? a2.p_ancla : null;
       const eanclaPedida = a2.p_eancla == null || !Number.isSafeInteger(Number(a2.p_eancla)) ? null : Number(a2.p_eancla);
@@ -52583,18 +52583,18 @@ var init_impresion = __esm({
         reinicio = true;
         if (platosMal) desde = await inicio();
         eventos = conEventos ? inicioDe(await todas2(db3, SQL_EVENTOS_INICIO, local), ahora4, solape) : null;
-        filas = await ronda();
-        info2 = filas.find((f2) => f2.k === "info");
+        filas2 = await ronda();
+        info2 = filas2.find((f2) => f2.k === "info");
       } else if (conEventos && eventos === null) {
         eventos = etope;
-        filas = filas.filter((f2) => f2.k !== "evento");
+        filas2 = filas2.filter((f2) => f2.k !== "evento");
       }
       const platos = sinEnvioCortado(
-        filas.filter((f2) => f2.k === "item").map((f2) => platoDe(Number(f2.r), String(f2.id), String(f2.comanda_id), json3(f2.x))),
+        filas2.filter((f2) => f2.k === "item").map((f2) => platoDe(Number(f2.r), String(f2.id), String(f2.comanda_id), json3(f2.x))),
         MAX_PLATOS_PEDIDO
       );
       const avisos = sinGrupoCortado(
-        filas.filter((f2) => f2.k === "evento").flatMap(eventoDe),
+        filas2.filter((f2) => f2.k === "evento").flatMap(eventoDe),
         TOPES2.eventos
       );
       const comandas = /* @__PURE__ */ new Set();
@@ -52626,9 +52626,9 @@ var init_impresion = __esm({
       if (!Number.isSafeInteger(desde) || desde < 0) return { avisos: [], lleno: false };
       const avisos = [];
       for (let n3 = 0; n3 < TOPES2.lecturas; n3++) {
-        const filas = await todas2(db3, SQL_EVENTOS_POSTERIORES, local, desde, TOPES2.posteriores + 1);
-        const quedan = filas.length > TOPES2.posteriores;
-        const tanda = filas.slice(0, TOPES2.posteriores);
+        const filas2 = await todas2(db3, SQL_EVENTOS_POSTERIORES, local, desde, TOPES2.posteriores + 1);
+        const quedan = filas2.length > TOPES2.posteriores;
+        const tanda = filas2.slice(0, TOPES2.posteriores);
         avisos.push(...tanda.flatMap(eventoDe));
         if (!quedan) return { avisos, lleno: false };
         desde = Number(tanda[tanda.length - 1].r);
@@ -52639,8 +52639,8 @@ var init_impresion = __esm({
     platos_de_comandas = async (ctx, a2) => {
       const ids = (Array.isArray(a2.p_comandas) ? a2.p_comandas : []).map(String).slice(0, 20);
       if (!ids.length) return [];
-      const filas = await todas2(ctx.cliente.base("app"), SQL_PLATOS_DE_COMANDAS, String(a2.p_restaurante ?? ""), JSON.stringify(ids));
-      return filas.map((f2) => platoDe(Number(f2.r), String(f2.id), String(f2.comanda_id), json3(f2.x)));
+      const filas2 = await todas2(ctx.cliente.base("app"), SQL_PLATOS_DE_COMANDAS, String(a2.p_restaurante ?? ""), JSON.stringify(ids));
+      return filas2.map((f2) => platoDe(Number(f2.r), String(f2.id), String(f2.comanda_id), json3(f2.x)));
     };
     PRECUENTA_CADA_MS = 1e4;
     SQL_PONER_PRECUENTA = `INSERT INTO impresion_eventos (restaurante_id, tipo, comanda_id, datos)
@@ -52651,8 +52651,8 @@ var init_impresion = __esm({
       if (datos.length > 12e3) throw new Error("precuenta demasiado larga");
       const ahora4 = Number(a2.p_ahora) || Date.now();
       const hace = new Date(ahora4 - PRECUENTA_CADA_MS).toISOString();
-      const filas = await todas2(ctx.cliente.base("app"), SQL_PONER_PRECUENTA, String(a2.p_restaurante ?? ""), String(a2.p_comanda ?? ""), datos, hace);
-      return filas.length > 0;
+      const filas2 = await todas2(ctx.cliente.base("app"), SQL_PONER_PRECUENTA, String(a2.p_restaurante ?? ""), String(a2.p_comanda ?? ""), datos, hace);
+      return filas2.length > 0;
     };
     DIAS_EVENTOS = 7;
     TANDA_EVENTOS = 1e3;
@@ -54539,15 +54539,15 @@ var init_descuentos = __esm({
 // src/datos/rpc/caja-simple.ts
 async function cuentasConDescuento(ctx, restaurante, comandas, previo) {
   const base2 = db(ctx);
-  const filas = [];
+  const filas2 = [];
   for (let i2 = 0; i2 < comandas.length; i2 += 100) {
     const data = await descuentos_de_comandas(ctx, { p_restaurante: restaurante, p_comandas: comandas.slice(i2, i2 + 100) });
     if (!Array.isArray(data)) return null;
     if (data.length >= TOPE_DESCUENTOS) throw new Error(DEMASIADOS);
-    filas.push(...data.map(filaDescuentoDe));
+    filas2.push(...data.map(filaDescuentoDe));
   }
   const porComanda = /* @__PURE__ */ new Map();
-  for (const f2 of filas) porComanda.set(f2.comanda_id, [...porComanda.get(f2.comanda_id) ?? [], f2]);
+  for (const f2 of filas2) porComanda.set(f2.comanda_id, [...porComanda.get(f2.comanda_id) ?? [], f2]);
   const ids = [...porComanda.keys()];
   const out = [];
   for (let i2 = 0; i2 < ids.length; i2 += 100) {
@@ -54586,7 +54586,7 @@ async function turnoDe3(base2, restaurante, id) {
 }
 async function pasesDe(base2, restaurante, turnos, desde) {
   try {
-    const filas = await todas2(
+    const filas2 = await todas2(
       base2,
       `SELECT s.pago_id, s.turno_id FROM caja_simple_pases s JOIN cuenta_pagos p ON p.id = s.pago_id AND p.restaurante_id = s.restaurante_id
         WHERE s.restaurante_id = ?1 AND (s.turno_id IN (SELECT value FROM json_each(?2)) OR p.creado_en >= ?3) LIMIT ?4`,
@@ -54595,7 +54595,7 @@ async function pasesDe(base2, restaurante, turnos, desde) {
       desde,
       TOPE_PAGOS
     );
-    return new Map(filas.map((f2) => [String(f2.pago_id), f2.turno_id ?? null]));
+    return new Map(filas2.map((f2) => [String(f2.pago_id), f2.turno_id ?? null]));
   } catch (e2) {
     if (sinTabla(e2)) return /* @__PURE__ */ new Map();
     throw e2;
@@ -55216,7 +55216,7 @@ function evaluar(consumo, ahora4, diaCiclo = 1, ritmo = null) {
   let nivel = 0;
   const seVaAPasar = [];
   const sinDato = [];
-  const filas = LIMITES.map((l2) => {
+  const filas2 = LIMITES.map((l2) => {
     const usado = consumo[l2.metrica];
     if (usado == null || !Number.isFinite(usado)) {
       sinDato.push(l2.metrica);
@@ -55231,7 +55231,7 @@ function evaluar(consumo, ahora4, diaCiclo = 1, ritmo = null) {
     const extraProyectadoUsd = proyectado == null ? null : Math.max(0, proyectado - l2.incluido) / l2.porCada * l2.precio;
     return { limite: l2, usado, pct, proyectado, pctProyectado, extraProyectadoUsd };
   });
-  return { desde, hasta, transcurrido, filas, nivel, seVaAPasar, sinDato, pocoDato: ahora4 - (ritmoSirve ? refEn : desde) < 3 * 864e5, ritmoDesde: ritmoSirve ? ritmo.desde : null };
+  return { desde, hasta, transcurrido, filas: filas2, nivel, seVaAPasar, sinDato, pocoDato: ahora4 - (ritmoSirve ? refEn : desde) < 3 * 864e5, ritmoDesde: ritmoSirve ? ritmo.desde : null };
 }
 var M, LIMITES, UMBRAL_AVISO, UMBRAL_PAUSA, UMBRAL_AHORRO, RITMO_MIN_MS, nivelDe;
 var init_guardia_consumo = __esm({
@@ -55270,7 +55270,7 @@ function resumirGasto(foto) {
   const ahora4 = Date.parse(foto.en);
   const bases = foto.bases.map((b2) => ({ ...b2, pct: b2.bytes == null ? null : b2.bytes / TOPE_D1_BYTES * 100 }));
   let ajustadas = [];
-  let filas = [];
+  let filas2 = [];
   let excedenteUsd = null;
   let r2Usd = 0;
   let transcurrido = 0;
@@ -55282,7 +55282,7 @@ function resumirGasto(foto) {
     if (foto.r2) consumo.r2_gb = foto.r2.bytes / 1e9;
     const ev = evaluar(consumo, ahora4, foto.diaCiclo, foto.ritmo ?? null);
     transcurrido = ev.transcurrido;
-    filas = ev.filas;
+    filas2 = ev.filas;
     ritmoDesde = ev.ritmoDesde;
     excedenteUsd = ev.filas.reduce((s2, x2) => s2 + (x2.extraProyectadoUsd ?? 0), 0);
     r2Usd = ev.filas.filter((x2) => R2_METRICAS.includes(x2.limite.metrica)).reduce((s2, x2) => s2 + (x2.extraProyectadoUsd ?? 0), 0);
@@ -55297,7 +55297,7 @@ function resumirGasto(foto) {
     kv: foto.kv ? { ...foto.kv, usdMes: kvUsd } : null,
     hostinger: foto.hostinger,
     ajustadas,
-    filas,
+    filas: filas2,
     excedenteUsd,
     totalUsd: excedenteUsd == null ? null : PLAN_FIJO_USD + excedenteUsd,
     transcurrido,
@@ -55338,7 +55338,7 @@ var init_gasto_base = __esm({
     KV_USD_GB = 0.5;
     VENTANA_RITMO_MS = 7 * 864e5;
     R2_METRICAS = ["r2_gb", "r2_clase_a", "r2_clase_b"];
-    partesSinDato = (errores2) => [...new Set(errores2.map((e2) => /^R2\b/.test(e2) ? "R2" : /^KV\b/.test(e2) ? "KV" : /^Falta el secreto CF_CONSUMO_TOKEN/.test(e2) ? "token" : /^(Workers|D1|Queues|Analytics)/.test(e2) ? "Analytics" : "otra"))];
+    partesSinDato = (errores) => [...new Set(errores.map((e2) => /^R2\b/.test(e2) ? "R2" : /^KV\b/.test(e2) ? "KV" : /^Falta el secreto CF_CONSUMO_TOKEN/.test(e2) ? "token" : /^(Workers|D1|Queues|Analytics)/.test(e2) ? "Analytics" : "otra"))];
   }
 });
 
@@ -55647,7 +55647,7 @@ async function armarAdminInicio(e2, ahoraMs2 = Date.now()) {
   const fallas = [];
   const ahora4 = new Date(ahoraMs2).toISOString();
   const hace7 = new Date(ahoraMs2 - DIAS_COMERCIAL * DIA6).toISOString();
-  async function filas(nombre, db3, sql2, ...v2) {
+  async function filas2(nombre, db3, sql2, ...v2) {
     if (!db3) return null;
     try {
       return (await db3.prepare(sql2).bind(...v2).all()).results ?? [];
@@ -55674,22 +55674,22 @@ async function armarAdminInicio(e2, ahoraMs2 = Date.now()) {
   const comercialSi = (p2) => reusarComercial ? Promise.resolve(null) : p2();
   const [subidasTrabadas, reclamados, nuevos, pagos, sinCobro, reservas, gasto, ...vistas] = await Promise.all([
     // 19/11: una subida «recibida» más de 30 min es una alarma (el workflow no la tomó). Por subidas_estado (estado, creado_en).
-    filas("subidas trabadas", e2.app, "SELECT count(*) AS n, min(creado_en) AS viejo FROM subidas WHERE estado = 'recibida' AND creado_en < ?", hace30),
-    comercialSi(() => filas("reclamados", e2.app, `SELECT count(DISTINCT restaurante_id) AS n FROM equipo_local WHERE rol = 'dueno' AND ${SIN_PRUEBA}`)),
-    comercialSi(() => filas("reclamos aprobados", e2.app, `SELECT count(*) AS n FROM reclamos WHERE estado = 'aprobado' AND resuelto_en >= ? AND ${SIN_PRUEBA}`, hace7)),
+    filas2("subidas trabadas", e2.app, "SELECT count(*) AS n, min(creado_en) AS viejo FROM subidas WHERE estado = 'recibida' AND creado_en < ?", hace30),
+    comercialSi(() => filas2("reclamados", e2.app, `SELECT count(DISTINCT restaurante_id) AS n FROM equipo_local WHERE rol = 'dueno' AND ${SIN_PRUEBA}`)),
+    comercialSi(() => filas2("reclamos aprobados", e2.app, `SELECT count(*) AS n FROM reclamos WHERE estado = 'aprobado' AND resuelto_en >= ? AND ${SIN_PRUEBA}`, hace7)),
     comercialSi(
-      () => filas(
+      () => filas2(
         "planes pagos",
         e2.app,
         `SELECT count(*) AS n FROM suscripciones WHERE plan <> 'gratis' AND (estado IN ('activa', 'prueba', 'en_gracia') OR (estado = 'cancelada' AND periodo_fin > ?)) AND ${SIN_PRUEBA}`,
         ahora4
       )
     ),
-    comercialSi(() => filas("planes sin cobro", e2.app, `SELECT count(DISTINCT restaurante_id) AS n FROM planes_cortesia WHERE quitado_en IS NULL AND hasta > ? AND ${SIN_PRUEBA}`, ahora4)),
+    comercialSi(() => filas2("planes sin cobro", e2.app, `SELECT count(DISTINCT restaurante_id) AS n FROM planes_cortesia WHERE quitado_en IS NULL AND hasta > ? AND ${SIN_PRUEBA}`, ahora4)),
     // F5 (20/11): la misma definición que Métricas (sqlReservaPedida): las que pidió un comensal, sin las cargadas a mano.
-    comercialSi(() => filas("reservas", e2.app, `SELECT count(*) AS n FROM reservas r WHERE r.creado_en >= ? AND ${sqlReservaPedida("r")}`, hace7)),
-    filas("gasto", e2.app, "SELECT valor FROM ia_config WHERE clave = ?", CLAVE_GASTO_BASE),
-    ...contar2.map((d2) => filas(`vistas ${d2}`, e2.app, "SELECT count(*) AS n FROM eventos_feed WHERE creado_en >= ? AND creado_en < ? AND tipo = 'vista'", inicioDiaBA(d2), new Date(Date.parse(inicioDiaBA(d2)) + DIA6).toISOString()))
+    comercialSi(() => filas2("reservas", e2.app, `SELECT count(*) AS n FROM reservas r WHERE r.creado_en >= ? AND ${sqlReservaPedida("r")}`, hace7)),
+    filas2("gasto", e2.app, "SELECT valor FROM ia_config WHERE clave = ?", CLAVE_GASTO_BASE),
+    ...contar2.map((d2) => filas2(`vistas ${d2}`, e2.app, "SELECT count(*) AS n FROM eventos_feed WHERE creado_en >= ? AND creado_en < ? AND tipo = 'vista'", inicioDiaBA(d2), new Date(Date.parse(inicioDiaBA(d2)) + DIA6).toISOString()))
   ]);
   const { colas, fallas: fallasColas } = await colasP;
   fallas.push(...fallasColas);
@@ -55772,12 +55772,12 @@ async function armarAdminInicio(e2, ahoraMs2 = Date.now()) {
 }
 async function guardarAdminInicio(e2, datos) {
   const texto5 = JSON.stringify(datos);
-  const errores2 = [];
-  if (e2.kv) await e2.kv.put(CLAVE_KV_ADMIN_INICIO, texto5, { expirationTtl: 7 * 86400 }).catch((err2) => errores2.push(`KV: ${String(err2)}`));
+  const errores = [];
+  if (e2.kv) await e2.kv.put(CLAVE_KV_ADMIN_INICIO, texto5, { expirationTtl: 7 * 86400 }).catch((err2) => errores.push(`KV: ${String(err2)}`));
   if (e2.fondo)
-    await e2.fondo.prepare("INSERT INTO back_instantaneas (clave, datos, armado_en, ms) VALUES (?, ?, ?, ?) ON CONFLICT (clave) DO UPDATE SET datos = excluded.datos, armado_en = excluded.armado_en, ms = excluded.ms").bind(CLAVE_INSTANTANEA_ADMIN_INICIO, texto5, datos.armadoEn, datos.ms).run().catch((err2) => errores2.push(`back_instantaneas: ${String(err2)}`));
-  if (errores2.length && !e2.kv && !e2.fondo) throw new Error("admin-inicio: no hay d\xF3nde guardar (ni KV ni la base de fondo)");
-  if (errores2.length) console.error("[admin-inicio] guardar", errores2.join(" | "));
+    await e2.fondo.prepare("INSERT INTO back_instantaneas (clave, datos, armado_en, ms) VALUES (?, ?, ?, ?) ON CONFLICT (clave) DO UPDATE SET datos = excluded.datos, armado_en = excluded.armado_en, ms = excluded.ms").bind(CLAVE_INSTANTANEA_ADMIN_INICIO, texto5, datos.armadoEn, datos.ms).run().catch((err2) => errores.push(`back_instantaneas: ${String(err2)}`));
+  if (errores.length && !e2.kv && !e2.fondo) throw new Error("admin-inicio: no hay d\xF3nde guardar (ni KV ni la base de fondo)");
+  if (errores.length) console.error("[admin-inicio] guardar", errores.join(" | "));
 }
 var DIA6, SIN_PRUEBA;
 var init_admin_inicio_armar = __esm({
@@ -67499,9 +67499,9 @@ function repartirLocales(ids, conEquipo2) {
   for (const id of new Set(ids)) (conEquipo2.has(id) ? supabase : hostinger).push(id);
   return { supabase, hostinger };
 }
-function huellaEscrita(filas) {
-  const h2 = createHash6("md5").update(String(filas.length));
-  for (const f2 of [...filas].sort((a2, b2) => String(a2.id).localeCompare(String(b2.id)))) h2.update("\n").update(jsonOrdenado(f2));
+function huellaEscrita(filas2) {
+  const h2 = createHash6("md5").update(String(filas2.length));
+  for (const f2 of [...filas2].sort((a2, b2) => String(a2.id).localeCompare(String(b2.id)))) h2.update("\n").update(jsonOrdenado(f2));
   return h2.digest("hex");
 }
 function cartaResultante(categorias, platos, plan) {
@@ -67663,9 +67663,9 @@ async function todasLasCategorias() {
   }
 }
 async function reemplazarCartaEnHostinger(id, carta) {
-  for (const [tabla, filas] of [["categorias", carta.categorias], ["platos", carta.platos]]) {
-    const local = { r: id, n: filas.length, h: huellaEscrita(filas) };
-    await pedirBase("reemplazar", tabla, { locales: [local], filas, propia: true }, 12e4);
+  for (const [tabla, filas2] of [["categorias", carta.categorias], ["platos", carta.platos]]) {
+    const local = { r: id, n: filas2.length, h: huellaEscrita(filas2) };
+    await pedirBase("reemplazar", tabla, { locales: [local], filas: filas2, propia: true }, 12e4);
   }
   refrescar(`carta:${id}`);
 }
@@ -85316,7 +85316,7 @@ __export2(schemas_exports2, {
   float64: () => float64,
   function: () => _function,
   guid: () => guid2,
-  hash: () => hash,
+  hash: () => hash2,
   hex: () => hex4,
   hostname: () => hostname2,
   httpUrl: () => httpUrl,
@@ -85490,7 +85490,7 @@ function hex4(_params) {
 function currencyCode2(_params) {
   return _stringFormat(ZodCustomStringFormat, "currency_code", currencyCode, _params);
 }
-function hash(alg, params) {
+function hash2(alg, params) {
   const enc = params?.enc ?? "hex";
   const format = `${alg}_${enc}`;
   const regex = regexes_exports[format];
@@ -88058,7 +88058,7 @@ __export2(external_exports, {
   gt: () => _gt,
   gte: () => _gte,
   guid: () => guid2,
-  hash: () => hash,
+  hash: () => hash2,
   hex: () => hex4,
   hostname: () => hostname2,
   httpUrl: () => httpUrl,
@@ -88252,7 +88252,7 @@ async function pedirJson({
   validar,
   esfuerzo = "low",
   maxTokens = 4e3,
-  segundos = 45
+  segundos: segundos2 = 45
 }) {
   const clave2 = process.env.OPENAI_API_KEY;
   if (!clave2) throw new ErrorIA("Falta configurar la clave de OpenAI (OPENAI_API_KEY).");
@@ -88271,7 +88271,7 @@ async function pedirJson({
         text: { format: { type: "json_schema", name: nombre, strict: true, schema: esquemaJson } },
         store: false
       }),
-      signal: AbortSignal.timeout(segundos * 1e3)
+      signal: AbortSignal.timeout(segundos2 * 1e3)
     });
   } catch (e2) {
     if (e2 instanceof DOMException && e2.name === "TimeoutError") throw new ErrorIA("La IA tard\xF3 demasiado en responder. Prob\xE1 de nuevo.");
@@ -88425,16 +88425,16 @@ async function nivelesDePrioridad() {
   return niveles;
 }
 async function ordenPareto() {
-  const filas = [];
+  const filas2 = [];
   const sb4 = supabaseServicio();
   for (let desde = 0; ; desde += 1e3) {
     const { data, error: error62 } = await sb4.from("locales_prioridad").select("restaurante_id, nivel, puntaje").in("nivel", ["S", "A"]).order("restaurante_id").range(desde, desde + 999);
     if (error62) return /* @__PURE__ */ new Map();
-    filas.push(...data ?? []);
+    filas2.push(...data ?? []);
     if (!data || data.length < 1e3) break;
   }
-  filas.sort((a2, b2) => a2.nivel === b2.nivel ? Number(b2.puntaje) - Number(a2.puntaje) : a2.nivel === "S" ? -1 : 1);
-  return new Map(filas.map((f2, i2) => [f2.restaurante_id, i2]));
+  filas2.sort((a2, b2) => a2.nivel === b2.nivel ? Number(b2.puntaje) - Number(a2.puntaje) : a2.nivel === "S" ? -1 : 1);
+  return new Map(filas2.map((f2, i2) => [f2.restaurante_id, i2]));
 }
 var init_prioridad = __esm({
   "src/lib/prioridad.ts"() {
@@ -88464,7 +88464,7 @@ async function cargarCartas(ids) {
   const conPlatos = [...new Set(platos.map((p2) => p2.restaurante_id))];
   const locales = /* @__PURE__ */ new Map();
   for (const l2 of await enTandas2(conPlatos, 150, async (t2) => {
-    const { data, error: error62 } = await sb2().from("restaurantes").select("id, nombre, marca, web, carta_url, carta_leida_en").in("id", t2).eq("estado", "prospecto");
+    const { data, error: error62 } = await sb2().from("restaurantes").select("id, nombre, marca, web, carta_url, carta_leida_en").in("id", t2).eq("estado", "prospecto").limit(t2.length);
     if (error62) throw new Error(error62.message);
     return data ?? [];
   }))
@@ -88483,12 +88483,12 @@ async function cargarCartas(ids) {
   return { cartas: [...cartas.values()], locales };
 }
 async function previas(ids) {
-  const filas = await enTandas2(ids, 300, async (t2) => {
-    const { data, error: error62 } = await sb2().from("cartas_revision").select("restaurante_id, banderas, decision, firma, borrados").in("restaurante_id", t2);
+  const filas2 = await enTandas2(ids, 300, async (t2) => {
+    const { data, error: error62 } = await sb2().from("cartas_revision").select("restaurante_id, banderas, decision, firma, borrados").in("restaurante_id", t2).limit(t2.length);
     if (error62) throw new Error(error62.message);
     return data ?? [];
   });
-  return new Map(filas.map((f2) => [f2.restaurante_id, f2]));
+  return new Map(filas2.map((f2) => [f2.restaurante_id, f2]));
 }
 async function borrarItems(items, fuente = FUENTE) {
   if (!items.length) return 0;
@@ -88497,8 +88497,6 @@ async function borrarItems(items, fuente = FUENTE) {
     (await enTandas2(ids, 200, async (t2) => (await sb2().from("calificaciones").select("plato_id").in("plato_id", t2)).data ?? [])).map((c2) => c2.plato_id)
   );
   const borrar = ids.filter((id) => !conCalificaciones.has(id));
-  await borrarPlatos(borrar);
-  if (conCalificaciones.size) await actualizarPlatos([...conCalificaciones], { estado: "oculto" });
   const log = items.map((i2) => ({
     restaurante_id: i2.restaurante_id,
     campo: "carta",
@@ -88509,19 +88507,25 @@ async function borrarItems(items, fuente = FUENTE) {
     confianza: 0.95,
     aplicado: true
   }));
-  for (let i2 = 0; i2 < log.length; i2 += 500) {
-    const { error: error62 } = await sb2().from("datos_locales_log").insert(log.slice(i2, i2 + 500));
-    if (error62) throw new Error(error62.message);
+  try {
+    for (let i2 = 0; i2 < log.length; i2 += 500) {
+      const { error: error62 } = await sb2().from("datos_locales_log").insert(log.slice(i2, i2 + 500));
+      if (error62) throw new Error(error62.message);
+    }
+  } catch (e2) {
+    throw new Error(`no se pudo anotar en la base hechos (\xBFfalta D1_HECHOS_ID?): no se borr\xF3 ning\xFAn plato. ${(e2 instanceof Error ? e2.message : String(e2)).slice(0, 120)}`);
   }
+  await borrarPlatos(borrar);
+  if (conCalificaciones.size) await actualizarPlatos([...conCalificaciones], { estado: "oculto" });
   return items.length;
 }
 function estadoFinal(rev, previa, firma) {
   if (previa?.decision && previa.firma === firma) return { estado: previa.decision === "aprobada" ? "ok" : "ocultar", decision: previa.decision };
   return { estado: rev.estado, decision: "" };
 }
-async function guardar(filas) {
+async function guardar(filas2) {
   const ahora4 = (/* @__PURE__ */ new Date()).toISOString();
-  const datos = filas.map((f2) => ({
+  const datos = filas2.map((f2) => ({
     restaurante_id: f2.local.id,
     puntaje: f2.revision.puntaje,
     // Solo los primeros 20 ítems de cada bandera (la lista completa se ve en la ficha del admin al borrar).
@@ -88554,10 +88558,17 @@ async function revisarCarta(restauranteId, op = {}) {
     if (revision.puntaje < 40) revision.estado = "ocultar";
   }
   const { estado, decision } = estadoFinal(revision, previa, local.carta_leida_en ?? "");
-  if (!aplicar) return { local, revision, estado };
-  const borrados = await borrarItems(revision.borrar.map((b2) => ({ ...b2, restaurante_id: local.id, local: local.nombre })));
+  if (!aplicar) return { local, revision, estado, borrados: 0, aviso: "" };
+  let borrados = 0;
+  let aviso = "";
+  try {
+    borrados = await borrarItems(revision.borrar.map((b2) => ({ ...b2, restaurante_id: local.id, local: local.nombre })));
+  } catch (e2) {
+    aviso = e2 instanceof Error ? e2.message : String(e2);
+    for (const b2 of revision.banderas) if (b2.borrados) b2.borrados = false;
+  }
   await guardar([{ local, revision, estado, decision, borrados, previa }]);
-  return { local, revision, estado };
+  return { local, revision, estado, borrados, aviso };
 }
 var sb2, GLOBALES, FUENTE;
 var init_revision_cartas = __esm({
@@ -88573,6 +88584,29 @@ var init_revision_cartas = __esm({
 });
 
 // src/lib/vision-gratis.ts
+var vision_gratis_exports = {};
+__export2(vision_gratis_exports, {
+  cartaConVisionGratis: () => cartaConVisionGratis,
+  cartaDesdeTextoGratis: () => cartaDesdeTextoGratis,
+  clasificarCocinasGratis: () => clasificarCocinasGratis,
+  datosDesdeTextoGratis: () => datosDesdeTextoGratis,
+  elegirLinkDeCarta: () => elegirLinkDeCarta,
+  iaGratisAmplia: () => iaGratisAmplia,
+  imagenesDeArchivo: () => imagenesDeArchivo,
+  lectorPdfDisponible: () => lectorPdfDisponible,
+  modeloUsado: () => modeloUsado,
+  pedirJsonA: () => pedirJsonA,
+  pedirJsonImagen: () => pedirJsonImagen,
+  proveedorUsado: () => proveedorUsado,
+  proveedoresDeTexto: () => proveedoresDeTexto,
+  registrarLectorPdf: () => registrarLectorPdf,
+  registrarMemoVision: () => registrarMemoVision,
+  salidaMinima: () => salidaMinima,
+  textoDePdf: () => textoDePdf,
+  visionCartaConfigurada: () => visionCartaConfigurada,
+  visionGratisConfigurada: () => visionGratisConfigurada
+});
+import { createHash as createHash7 } from "node:crypto";
 async function usoDelDia(proveedor, sumar2) {
   const { data, error: error62 } = await supabaseServicio().rpc("sumar_uso_api", { p_fuente: proveedor, p_mes: hoyArgentina2(), p_n: sumar2 });
   if (error62) throw new Error(`No se pudo registrar el uso de ${proveedor}`);
@@ -88611,11 +88645,17 @@ async function pedirJson2(uso, sistema, usuario, maxTokens, destino, hastaMs = I
   const hoy = hoyArgentina2();
   const sinTiempo = (ms5 = 0) => Date.now() + ms5 > hastaMs - 1e3;
   let ocupado = false;
+  const salteados = /* @__PURE__ */ new Set();
+  let sinPlazo = false;
+  let fallo;
   const orden = uso === "vision" && process.env.VISION_PLUGSKY_PRIMERO === "1" ? ["plugsky", ...ORDEN2.vision.filter((n3) => n3 !== "plugsky")] : ORDEN2[uso];
   const enOrden = configurados().sort((a2, b2) => orden.indexOf(a2.nombre) - orden.indexOf(b2.nombre));
   const largo = typeof usuario === "string" ? usuario.length : usuario.reduce((n3, c2) => n3 + (c2.type === "text" ? c2.text.length : 3e3), 0);
   const estimados = Math.ceil((sistema.length + largo) / 3.2) + Math.min(maxTokens, 1500);
-  for (const p2 of enOrden) {
+  const fila = [...enOrden];
+  for (let turno = 0; turno < fila.length; turno++) {
+    const p2 = fila[turno];
+    let conError = false;
     if (destino && p2.nombre !== destino.proveedor) continue;
     const lista2 = destino?.modelo ? [destino.modelo] : p2.modelos?.[uso] ?? (p2.modelo[uso] ? [p2.modelo[uso]] : []);
     if (!lista2.length) continue;
@@ -88633,6 +88673,9 @@ async function pedirJson2(uso, sistema, usuario, maxTokens, destino, hastaMs = I
       continue;
     }
     const contenido = typeof usuario === "string" || p2.nombre === "mistral" ? usuario : usuario.map((c2) => c2.type === "image_url" ? { type: "image_url", image_url: { url: c2.image_url } } : c2);
+    const otroLibre = () => !destino && !salteados.has(p2) && fila.slice(turno + 1).some(
+      (o2) => agotados.get(o2.nombre) !== hoy && (o2.modelos?.[uso] ?? (o2.modelo[uso] ? [o2.modelo[uso]] : [])).some((m2) => agotados.get(`${o2.nombre}|${m2}`) !== hoy && (libreDesde.get(claveModelo(o2, m2)) ?? 0) <= Date.now())
+    );
     for (let intento = 0; intento < 6; intento++) {
       const vivos = [];
       for (const m2 of lista2) {
@@ -88647,7 +88690,18 @@ async function pedirJson2(uso, sistema, usuario, maxTokens, destino, hastaMs = I
       const modelo = vivos.sort((a2, b2) => (libreDesde.get(claveModelo(p2, a2)) ?? 0) - (libreDesde.get(claveModelo(p2, b2)) ?? 0) || (pedidosEnEstaCorrida.get(a2) ?? 0) - (pedidosEnEstaCorrida.get(b2) ?? 0))[0];
       const clave2 = claveModelo(p2, modelo);
       const falta = (libreDesde.get(clave2) ?? 0) - Date.now();
-      if (sinTiempo(Math.max(0, Math.min(falta, 65e3)) + 3e3)) throw new Error("tope de espera de la IA (plazo de quien pregunta)");
+      if (falta > ESPERA_CORTA && otroLibre()) {
+        console.log(`[ia] ${clave2} en su l\xEDmite (${segundos(falta)}): paso a otro`);
+        salteados.add(p2);
+        fila.push(p2);
+        break;
+      }
+      if (sinTiempo(Math.max(0, Math.min(falta, 65e3)) + 3e3)) {
+        if (falta > 0) console.log(`[ia] ${clave2} pide ${segundos(falta)} y no queda tiempo`);
+        sinPlazo = true;
+        break;
+      }
+      if (falta >= 1e3) console.log(`[ia] espero ${segundos(Math.min(falta, 65e3))} a ${clave2} (l\xEDmite por minuto o descanso)`);
       if (falta > 0) await espera(Math.min(falta, 65e3));
       const desde = Date.now() - (ultimoPedido.get(clave2) ?? 0);
       if (desde < p2.pausa) await espera(p2.pausa - desde);
@@ -88655,6 +88709,7 @@ async function pedirJson2(uso, sistema, usuario, maxTokens, destino, hastaMs = I
       pedidosEnEstaCorrida.set(modelo, (pedidosEnEstaCorrida.get(modelo) ?? 0) + 1);
       let resp;
       await turnoProveedor(p2);
+      const pedidoEn = Date.now();
       try {
         resp = await fetch(p2.url(), {
           method: "POST",
@@ -88674,12 +88729,18 @@ async function pedirJson2(uso, sistema, usuario, maxTokens, destino, hastaMs = I
         });
       } catch {
         liberarProveedor(p2);
-        if (sinTiempo(5e3)) throw new Error("tope de espera de la IA (plazo de quien pregunta)");
+        console.log(`[ia] ${clave2} no contest\xF3 en ${segundos(Date.now() - pedidoEn)}; espero 5 s`);
+        if (sinTiempo(5e3)) {
+          sinPlazo = true;
+          break;
+        }
         await espera(5e3);
         continue;
       }
       liberarProveedor(p2);
-      if ((resp.status === 401 || resp.status === 403) && p2.vence) {
+      if (Date.now() - pedidoEn >= 15e3) console.log(`[ia] ${clave2} tard\xF3 ${segundos(Date.now() - pedidoEn)} en contestar`);
+      if (resp.status === 401 || resp.status === 403) {
+        console.log(`[ia] ${clave2} respondi\xF3 ${resp.status}: queda afuera por hoy`);
         agotados.set(p2.nombre, hoy);
         break;
       }
@@ -88718,11 +88779,23 @@ async function pedirJson2(uso, sistema, usuario, maxTokens, destino, hastaMs = I
           libreDesde.set(clave2, Date.now() + 2e4);
           continue;
         }
-        if (sinTiempo(5e3)) throw new Error("tope de espera de la IA (plazo de quien pregunta)");
+        console.log(`[ia] ${clave2} respondi\xF3 ${resp.status}; espero 5 s`);
+        if (sinTiempo(5e3)) {
+          sinPlazo = true;
+          break;
+        }
         await espera(5e3);
         continue;
       }
-      if (resp.status === 413) throw new Error(`${p2.nombre}: el pedido es demasiado grande`);
+      const fallar = (error62) => {
+        if (!fila.slice(turno + 1).some((o2) => salteados.has(o2))) throw error62;
+        fallo = error62;
+        conError = true;
+      };
+      if (resp.status === 413) {
+        fallar(new Error(`${p2.nombre}: el pedido es demasiado grande`));
+        break;
+      }
       if (resp.status === 402) {
         agotados.set(p2.nombre, hoy);
         break;
@@ -88731,7 +88804,10 @@ async function pedirJson2(uso, sistema, usuario, maxTokens, destino, hastaMs = I
         agotados.set(`${p2.nombre}|${modelo}`, hoy);
         continue;
       }
-      if (!resp.ok) throw new Error(`${p2.nombre} respondi\xF3 ${resp.status}: ${(await resp.text()).slice(0, 120)}`);
+      if (!resp.ok) {
+        fallar(new Error(`${p2.nombre} respondi\xF3 ${resp.status}: ${(await resp.text()).slice(0, 120)}`));
+        break;
+      }
       const datos = await resp.json();
       ultimoProveedor = p2.nombre;
       ultimoModelo = modelo;
@@ -88748,10 +88824,18 @@ async function pedirJson2(uso, sistema, usuario, maxTokens, destino, hastaMs = I
         return null;
       }
     }
-    if (agotados.get(p2.nombre) !== hoy && !sinCupoModelo) ocupado = true;
+    if (agotados.get(p2.nombre) !== hoy && !sinCupoModelo && !conError) ocupado = true;
   }
+  if (sinPlazo) throw new Error("tope de espera de la IA (plazo de quien pregunta)");
+  if (!ocupado && fallo) throw fallo;
   if (ocupado) throw new Error("IA gratis ocupada (l\xEDmite por minuto), se reintenta en la pr\xF3xima vuelta");
   throw new Error("tope diario de la IA gratis (todos los proveedores)");
+}
+async function pedirJsonA(destino, sistema, texto5, maxTokens = 800, uso = "datos") {
+  return pedirJson2(uso, sistema, texto5, maxTokens, destino);
+}
+async function pedirJsonImagen(sistema, texto5, imagen, maxTokens = 200, destino, hastaMs) {
+  return pedirJson2("foto", sistema, [{ type: "text", text: texto5 }, { type: "image_url", image_url: imagen }], maxTokens, destino, hastaMs);
 }
 async function comoJpeg(bytes2) {
   const { loadImage, createCanvas } = await import("@napi-rs/canvas");
@@ -88813,19 +88897,30 @@ function juntar2(partes) {
     }
   return { categorias };
 }
-async function cartaConVisionGratis(imagenes) {
+async function cartaConVisionGratis(imagenes, hastaMs = Infinity) {
   const porPedido = Math.min(...configurados().filter((p2) => p2.modelo.vision).map((p2) => p2.imagenes), 8);
   const partes = [];
   for (let i2 = 0; i2 < imagenes.length; i2 += porPedido) {
     const tanda = imagenes.slice(i2, i2 + porPedido);
+    const clave2 = memoVision ? `vision:${createHash7("sha1").update(FORMATO).update(tanda.join("|")).digest("hex")}` : "";
+    const guardada = memoVision ? await memoVision.leer(clave2) : null;
+    if (guardada) {
+      partes.push(guardada);
+      continue;
+    }
     const json7 = await pedirJson2(
       "vision",
       `Sos un lector de cartas de restaurantes argentinos. Te paso fotos de la carta (o p\xE1ginas de un PDF).
 ${FORMATO}`,
       [{ type: "text", text: "Esta es la carta:" }, ...tanda.map((url2) => ({ type: "image_url", image_url: url2 }))],
-      6e3
+      6e3,
+      void 0,
+      hastaMs
     );
-    partes.push(normalizar3(json7));
+    if (json7 === null) throw new Error("la IA contest\xF3 un JSON cortado");
+    const parte = normalizar3(json7);
+    if (memoVision && parte.categorias.length) await memoVision.guardar(clave2, parte);
+    partes.push(parte);
   }
   return juntar2(partes);
 }
@@ -88839,7 +88934,41 @@ ${FORMATO}`, limpio2.slice(i2, i2 + 12e3), 6e3);
   }
   return juntar2(partes);
 }
-var PROVEEDORES, MAX_PAGINAS, LADO_MAX, configurados, visionGratisConfigurada, ORDEN2, iaGratisAmplia, espera, hoyArgentina2, duracion3, agotados, ultimoProveedor, ultimoModelo, ultimoPedido, TOPES_MODELO, salidaMinima, familia, claveModelo, libreDesde, limiteInformado, pedidosEnEstaCorrida, enCurso, marcasMinuto, liberarProveedor, lectorPdf, registrarLectorPdf, lectorPdfDisponible, SIN_LECTOR_PDF, Respuesta, FORMATO;
+async function elegirLinkDeCarta(local, links) {
+  if (!links.length) return null;
+  const lista2 = links.slice(0, 150).map((l2, i3) => `${i3}. ${l2.texto.slice(0, 60) || "(sin texto)"} \u2192 ${l2.href}`).join("\n");
+  const respuesta = await pedirJson2(
+    "links",
+    'Eleg\xEDs el link a la CARTA o MEN\xDA completo (platos y precios) de un restaurante entre los links de su web. Respond\xE9 solo JSON: {"indice": n\xFAmero} o {"indice": null} si ninguno es la carta. No elijas reservas, delivery de terceros (Rappi, PedidosYa), redes sociales, eventos, un plato suelto ni la p\xE1gina de inicio.',
+    `Restaurante: ${local.nombre} (${local.lugar}).
+Links de su web:
+${lista2}`,
+    400
+  );
+  const i2 = respuesta?.indice;
+  return typeof i2 === "number" && links[i2] ? links[i2].href : null;
+}
+async function clasificarCocinasGratis(locales, cocinas) {
+  const lista2 = locales.map((l2, i2) => `${i2}. ${l2.nombre} (${l2.lugar})${l2.pistas ? ` \xB7 ${l2.pistas}` : ""}`).join("\n");
+  const respuesta = await pedirJson2(
+    "texto",
+    `Clasific\xE1s locales gastron\xF3micos de Argentina por tipo de cocina. Para cada local eleg\xED UNA de estas: ${cocinas.join(", ")}, o \xABRestaurante\xBB si con el nombre y las pistas no se puede saber con seguridad. No adivines por el sonido del nombre: un nombre propio (\xABLa Esquina\xBB, \xABDon Jos\xE9\xBB) sin otra pista es \xABRestaurante\xBB. \xABBodeg\xF3n\xBB, \xABminutas\xBB, \xABcomida casera\xBB = Cocina argentina; \xABrotiser\xEDa\xBB sola = Restaurante. Respond\xE9 solo JSON: {"r":[{"i":0,"cocina":"...","confianza":0.0}]} con confianza entre 0 y 1.`,
+    lista2,
+    2500
+  );
+  const salida = locales.map(() => ({ cocina: "Restaurante", confianza: 0 }));
+  for (const x2 of respuesta?.r ?? []) {
+    if (typeof x2.i !== "number" || !salida[x2.i] || typeof x2.cocina !== "string") continue;
+    const cocina = cocinas.find((c2) => c2.toLowerCase() === x2.cocina.trim().toLowerCase()) ?? "Restaurante";
+    salida[x2.i] = { cocina, confianza: Math.max(0, Math.min(1, Number(x2.confianza) || 0)) };
+  }
+  return salida;
+}
+async function datosDesdeTextoGratis(sistema, texto5, maxTokens = 800, soloLocal = false, largo = 14e3) {
+  const json7 = await pedirJson2("datos", sistema, texto5.slice(0, largo), maxTokens, soloLocal ? { proveedor: "ollama" } : void 0);
+  return { json: json7, proveedor: ultimoProveedor, modelo: ultimoModelo };
+}
+var PROVEEDORES, ESPERA_CORTA, MAX_PAGINAS, LADO_MAX, configurados, visionGratisConfigurada, visionCartaConfigurada, ORDEN2, iaGratisAmplia, espera, segundos, hoyArgentina2, duracion3, agotados, ultimoProveedor, ultimoModelo, proveedorUsado, modeloUsado, ultimoPedido, TOPES_MODELO, salidaMinima, familia, claveModelo, libreDesde, limiteInformado, pedidosEnEstaCorrida, enCurso, marcasMinuto, liberarProveedor, proveedoresDeTexto, lectorPdf, registrarLectorPdf, lectorPdfDisponible, SIN_LECTOR_PDF, Respuesta, FORMATO, memoVision, registrarMemoVision;
 var init_vision_gratis = __esm({
   "src/lib/vision-gratis.ts"() {
     "use strict";
@@ -89090,10 +89219,12 @@ var init_vision_gratis = __esm({
         maxSalida: 8e3
       }
     ];
+    ESPERA_CORTA = 5e3;
     MAX_PAGINAS = 6;
     LADO_MAX = 1600;
     configurados = () => PROVEEDORES.filter((p2) => p2.clave() && (!p2.vence || hoyArgentina2() <= p2.vence));
     visionGratisConfigurada = () => configurados().some((p2) => p2.modelo.vision || p2.modelo.foto);
+    visionCartaConfigurada = () => configurados().some((p2) => p2.modelo.vision);
     ORDEN2 = {
       // Visión: PlugSky después de Gemini (en la prueba del 08/10 sus modelos de visión a veces no recibían la imagen y
       // copiaban el ejemplo del formato, o daban 503).
@@ -89108,6 +89239,7 @@ var init_vision_gratis = __esm({
     };
     iaGratisAmplia = () => Boolean(process.env.MISTRAL_API_KEY || process.env.CEREBRAS_API_KEY);
     espera = (ms5) => new Promise((r2) => setTimeout(r2, ms5));
+    segundos = (ms5) => `${Math.round(ms5 / 1e3)} s`;
     hoyArgentina2 = () => new Date(Date.now() - 3 * 36e5).toISOString().slice(0, 10);
     duracion3 = (t2) => {
       if (!t2) return 0;
@@ -89119,6 +89251,8 @@ var init_vision_gratis = __esm({
     agotados = /* @__PURE__ */ new Map();
     ultimoProveedor = "";
     ultimoModelo = "";
+    proveedorUsado = () => ultimoProveedor;
+    modeloUsado = () => ultimoModelo;
     ultimoPedido = /* @__PURE__ */ new Map();
     TOPES_MODELO = {
       "groq:openai/gpt-oss-120b": { pedidos: 1e3, tokens: 2e5 },
@@ -89148,6 +89282,7 @@ var init_vision_gratis = __esm({
     liberarProveedor = (p2) => {
       if (p2.porMinuto || p2.paralelo) enCurso.set(p2.nombre, Math.max(0, (enCurso.get(p2.nombre) ?? 1) - 1));
     };
+    proveedoresDeTexto = () => configurados().filter((p2) => p2.modelo.datos || p2.modelos?.datos).map((p2) => p2.nombre);
     lectorPdf = null;
     registrarLectorPdf = (l2) => void (lectorPdf = l2);
     lectorPdfDisponible = () => lectorPdf !== null;
@@ -89164,6 +89299,8 @@ var init_vision_gratis = __esm({
 Reglas: copi\xE1 los nombres tal cual (no inventes nada); las secciones son los t\xEDtulos de la carta (Entradas, Pastas, Bebidas\u2026), no las descripciones;
 precio en pesos como n\xFAmero entero sin signos (18.500 \u2192 18500), o null si no figura; si hay varios tama\xF1os, us\xE1 el precio menor y pon\xE9 los dem\xE1s en la descripci\xF3n;
 ignor\xE1 promos de delivery, tel\xE9fonos, horarios, redes y textos del sitio. Si no es una carta, devolv\xE9 {"categorias":[]}.`;
+    memoVision = null;
+    registrarMemoVision = (m2) => void (memoVision = m2);
   }
 });
 
@@ -89204,14 +89341,14 @@ function cerrarLectorLocal() {
   ocr?.proceso.kill();
   ocr = null;
 }
-async function renglonesOcr(imagen, segundos) {
+async function renglonesOcr(imagen, segundos2) {
   const dir = mkdtempSync(join(tmpdir(), "tenedor-ocr-"));
   const archivo = join(dir, "pagina.jpg");
   writeFileSync(archivo, Buffer.from(imagen.replace(/^data:[^,]+,/, ""), "base64"));
   try {
     const p2 = procesoOcr();
     const linea = await new Promise((ok, no3) => {
-      const reloj = setTimeout(() => no3(new Error("OCR: tard\xF3 demasiado")), segundos * 1e3);
+      const reloj = setTimeout(() => no3(new Error("OCR: tard\xF3 demasiado")), segundos2 * 1e3);
       p2.pendientes.push((l2) => (clearTimeout(reloj), ok(l2)));
       p2.proceso.stdin.write(archivo + "\n");
     });
@@ -89222,12 +89359,12 @@ async function renglonesOcr(imagen, segundos) {
     rmSync(dir, { recursive: true, force: true });
   }
 }
-async function leerPagina(imagen, segundos = 600) {
+async function leerPagina(imagen, segundos2 = 600) {
   const remoto = remotoUrl();
   if (remoto && process.env.LECTOR_REMOTO_SECRETO) {
     const r2 = await fetch(`${remoto}/carta`, {
       method: "POST",
-      signal: AbortSignal.timeout(segundos * 1e3),
+      signal: AbortSignal.timeout(segundos2 * 1e3),
       // Space privado: el token de lectura de Hugging Face pasa el proxy de HF; el secreto lo controla la app.
       headers: {
         "content-type": "application/json",
@@ -89241,15 +89378,15 @@ async function leerPagina(imagen, segundos = 600) {
     if (j2.error) throw new Error(`lector remoto: ${j2.error}`);
     return (j2.paginas?.[0]?.renglones ?? []).join("\n");
   }
-  if (motor() === "ocr") return renglonesOcr(imagen, segundos);
-  return docTagsGranite(imagen, segundos);
+  if (motor() === "ocr") return renglonesOcr(imagen, segundos2);
+  return docTagsGranite(imagen, segundos2);
 }
-async function docTagsGranite(imagen, segundos) {
+async function docTagsGranite(imagen, segundos2) {
   const url2 = ollamaUrl();
   if (!url2) throw new Error("lector local: falta OLLAMA_URL");
   const r2 = await fetch(`${url2}/api/chat`, {
     method: "POST",
-    signal: AbortSignal.timeout(segundos * 1e3),
+    signal: AbortSignal.timeout(segundos2 * 1e3),
     body: JSON.stringify({
       model: MODELO_LECTOR_LOCAL,
       // En partes: sin stream, fetch de Node corta a los 300 s esperando la respuesta (páginas densas tardan más).
@@ -89409,7 +89546,7 @@ function cartaDeRenglones(paginas, minimoPlatos = 5) {
       else if (abierto && !abierto.desc.length) seccion(abierto.nombre);
       abierto = null;
     };
-    const filas = pagina2.split("\n").flatMap((crudo) => {
+    const filas2 = pagina2.split("\n").flatMap((crudo) => {
       const r2 = crudo.replace(/<[^>]+>/g, " ").replace(/\s*\|\s*/g, " | ").replace(/^[\s|]+|[\s|]+$/g, "").replace(/\s+/g, " ").trim();
       const celdas = r2.split(" | ");
       if (!celdas.slice(0, -1).some((c2) => PRECIO_FINAL.test(c2))) return [r2];
@@ -89425,7 +89562,7 @@ function cartaDeRenglones(paginas, minimoPlatos = 5) {
       if (parte.length) partes.push(parte.join(" | "));
       return partes;
     });
-    for (const r2 of filas) {
+    for (const r2 of filas2) {
       if (!r2) continue;
       const x2 = analizar(r2);
       if (x2.precioSolo) {
@@ -89514,7 +89651,7 @@ __export2(cola_cartas_exports, {
   registrarNavegador: () => registrarNavegador,
   robotsPermite: () => robotsPermite
 });
-import { createHash as createHash7 } from "node:crypto";
+import { createHash as createHash8 } from "node:crypto";
 async function robotsPermite(url2) {
   if (!robots.has(url2.host)) {
     const prohibidos = [];
@@ -89545,7 +89682,7 @@ async function textoConIaGratis(texto5, vision) {
     const carta = await cartaDesdeTextoGratis(texto5);
     return carta.categorias.reduce((s2, c2) => s2 + c2.platos.length, 0) >= 5 ? carta : null;
   } catch (e2) {
-    if (/tope diario/i.test(String(e2))) vision.activa = false;
+    sinCupoDelDia(e2, vision);
     return null;
   }
 }
@@ -89562,8 +89699,10 @@ async function conNavegador(url2, huella, vision) {
   }
   const conPrecios = cartaSinIa(texto5);
   if (conPrecios.categorias.length) return { carta: conPrecios, como: "p\xE1gina dibujada (texto)", prueba: { texto: texto5 }, huella };
+  if (vision.sinCupo && r2.captura.length) return MANANA;
   if (vision.activa && r2.captura.length) {
-    const carta = await cartaConVisionGratis(await imagenesDeArchivo(r2.captura, false)).catch(() => ({ categorias: [] }));
+    const carta = await imagenesDeArchivo(r2.captura, false).then((i2) => cartaConVisionGratis(i2, vision.hasta)).catch((e2) => (sinCupoDelDia(e2, vision), null));
+    if (!carta) return MANANA;
     if (carta.categorias.length) return { carta, como: "p\xE1gina dibujada (captura + visi\xF3n gratis)", huella };
   }
   return null;
@@ -89588,18 +89727,21 @@ async function leer2(link, huellaPrevia, ia2, vision, local) {
       return { carta: aCarta(plataforma), prueba: "registro", como: `plataforma ${url2.hostname}`, huella };
     }
   } catch (e2) {
-    return { error: `plataforma: ${e2 instanceof Error ? e2.message.slice(0, 60) : "?"}`, dias: 30 };
+    return { error: `plataforma: ${e2 instanceof Error ? e2.message.slice(0, 60) : "?"}`, dias: 30, pasajero: true };
   }
   let resp;
   try {
     resp = await fetch(url2, { headers: { "user-agent": UA2 }, redirect: "follow", signal: AbortSignal.timeout(2e4) });
   } catch {
-    return { error: "no responde", dias: 30 };
+    return { error: "no responde", dias: 30, pasajero: true };
   }
   return leerRespuesta(url2, resp, huellaPrevia, ia2, vision);
 }
 async function leerRespuesta(url2, resp, huellaPrevia, ia2, vision) {
-  if (!resp.ok) return { error: `respondi\xF3 ${resp.status}`, dias: resp.status === 404 || resp.status === 410 ? 60 : 30 };
+  if (!resp.ok) {
+    const pasajero = resp.status >= 500 || resp.status === 408 || resp.status === 429 ? true : void 0;
+    return { error: `respondi\xF3 ${resp.status}`, dias: resp.status === 404 || resp.status === 410 ? 60 : 30, pasajero };
+  }
   const tipo = resp.headers.get("content-type") ?? "";
   const bytes2 = new Uint8Array(await resp.arrayBuffer());
   const huella = huellaDe(bytes2);
@@ -89632,16 +89774,15 @@ async function leerRespuesta(url2, resp, huellaPrevia, ia2, vision) {
     }
     if (vision.activa) {
       try {
-        const carta2 = await cartaConVisionGratis(await imagenesDeArchivo(bytes2, esPdf));
+        const carta2 = await cartaConVisionGratis(await imagenesDeArchivo(bytes2, esPdf), vision.hasta);
         return { carta: carta2, como: "visi\xF3n gratis", huella };
       } catch (e2) {
         const mensaje = e2 instanceof Error ? e2.message : String(e2);
-        const limite = /tope diario|límite por minuto/i.test(mensaje);
-        if (/tope diario/i.test(mensaje)) vision.activa = false;
-        return { error: `visi\xF3n: ${mensaje.slice(0, 70)}`, dias: limite ? 1 : 7 };
+        sinCupoDelDia(e2, vision);
+        return { error: `visi\xF3n: ${mensaje.slice(0, 70)}`, dias: SIN_CUPO.test(mensaje) ? 1 : 7, pasajero: true };
       }
     }
-    if (!ia2.activa || ia2.cupo <= 0) return { error: `${esPdf ? "PDF escaneado" : "imagen"} (necesita visi\xF3n)`, huella: vision.configurada ? void 0 : huella, dias: vision.configurada ? 1 : 30 };
+    if (!ia2.activa || ia2.cupo <= 0) return { error: `${esPdf ? "PDF escaneado" : "imagen"} (necesita visi\xF3n)`, huella: vision.configurada ? void 0 : huella, dias: vision.configurada ? 1 : 30, pasajero: vision.configurada || void 0 };
     if (bytes2.length > 4 * 1024 * 1024) return { error: "archivo de m\xE1s de 4 MB", huella, dias: MAX_DIAS };
     ia2.cupo--;
     const carta = await importarConIA({ tipo: tipo.includes("pdf") ? "application/pdf" : tipo.split(";")[0], base64: Buffer.from(bytes2).toString("base64") });
@@ -89674,14 +89815,26 @@ async function leerRespuesta(url2, resp, huellaPrevia, ia2, vision) {
     ia2.cupo--;
     return { carta: await importarTextoConIA(texto5), como: "IA (p\xE1gina)", prueba: { texto: texto5 }, huella };
   }
-  if (vision.activa) {
+  if (vision.activa || vision.sinCupo) {
     const enPagina = await cartaVisualEnPagina(html, url2, vision);
+    if (enPagina === "ma\xF1ana") return MANANA;
     if (enPagina === "github") return PARA_GITHUB("PDF enlazado");
     if (enPagina) return { ...enPagina, huella };
   }
   const dibujada = await conNavegador(url2, huella, vision);
   if (dibujada) return dibujada;
   return { error: "sin platos legibles", huella, dias: 30 };
+}
+async function bajar(destino) {
+  try {
+    const r2 = await fetch(destino, { headers: { "user-agent": UA2 }, signal: AbortSignal.timeout(2e4) });
+    if (r2.ok) return new Uint8Array(await r2.arrayBuffer());
+    if (r2.status < 500 && r2.status !== 408 && r2.status !== 429) return null;
+    console.log(`[carta] ${destino.slice(0, 120)} respondi\xF3 ${r2.status}, probar ma\xF1ana`);
+  } catch (e2) {
+    console.log(`[carta] ${destino.slice(0, 120)} no baj\xF3, probar ma\xF1ana: ${String(e2).slice(0, 80)}`);
+  }
+  return "ma\xF1ana";
 }
 async function cartaVisualEnPagina(html, base2, vision) {
   const absoluto = (src) => {
@@ -89697,6 +89850,16 @@ async function cartaVisualEnPagina(html, base2, vision) {
   } catch {
   }
   const paginaDeCarta = PALABRAS_CARTA.test(ruta);
+  const mirar = async (imagenes) => {
+    if (!vision.activa) return null;
+    try {
+      return await cartaConVisionGratis(imagenes, vision.hasta);
+    } catch (e2) {
+      sinCupoDelDia(e2, vision);
+      console.log(`[ia] visi\xF3n sin resultado, probar ma\xF1ana: ${String(e2).slice(0, 120)}`);
+      return null;
+    }
+  };
   for (const m2 of html.matchAll(/<a\b[^>]*href=["']([^"']+\.pdf(?:\?[^"']*)?)["'][^>]*>([\s\S]*?)<\/a>/gi)) {
     const href = absoluto(m2[1]);
     if (!href || !(PALABRAS_CARTA.test(href) || PALABRAS_CARTA.test(m2[2]) || paginaDeCarta)) continue;
@@ -89704,10 +89867,9 @@ async function cartaVisualEnPagina(html, base2, vision) {
       const destino = new URL(href);
       if (!await robotsPermite(destino)) continue;
       if (!lectorPdfDisponible()) return "github";
-      const r2 = await fetch(destino, { headers: { "user-agent": UA2 }, signal: AbortSignal.timeout(2e4) });
-      if (!r2.ok) continue;
-      const bytes2 = new Uint8Array(await r2.arrayBuffer());
-      if (bytes2.length > 15 * 1024 * 1024) continue;
+      const bytes2 = await bajar(href);
+      if (bytes2 === "ma\xF1ana") return "ma\xF1ana";
+      if (!bytes2 || bytes2.length > 15 * 1024 * 1024) continue;
       let textoPdf = "";
       try {
         textoPdf = await conTiempo(textoDePdf(bytes2), 3e4);
@@ -89715,10 +89877,10 @@ async function cartaVisualEnPagina(html, base2, vision) {
       }
       const deTexto = cartaSinIa(textoPdf);
       if (deTexto.categorias.length) return { carta: deTexto, como: "PDF enlazado (texto)", prueba: { texto: textoPdf } };
-      const carta = await cartaConVisionGratis(await imagenesDeArchivo(bytes2, true));
+      const carta = await mirar(await imagenesDeArchivo(bytes2, true));
+      if (!carta) return "ma\xF1ana";
       if (carta.categorias.length) return { carta, como: "PDF enlazado (visi\xF3n gratis)" };
-    } catch (e2) {
-      if (/tope diario/i.test(String(e2))) vision.activa = false;
+    } catch {
       return null;
     }
   }
@@ -89740,17 +89902,17 @@ async function cartaVisualEnPagina(html, base2, vision) {
     const imagenes = [];
     for (const src of candidatas.slice(0, 8)) {
       if (imagenes.length >= 4) break;
-      const r2 = await fetch(src, { headers: { "user-agent": UA2 }, signal: AbortSignal.timeout(2e4) }).catch(() => null);
-      if (!r2?.ok) continue;
-      const bytes2 = new Uint8Array(await r2.arrayBuffer());
+      const bytes2 = await bajar(src);
+      if (bytes2 === "ma\xF1ana") return "ma\xF1ana";
+      if (!bytes2) continue;
       if (bytes2.length < 4e4 || bytes2.length > 15 * 1024 * 1024) continue;
       imagenes.push(...await imagenesDeArchivo(bytes2, false));
     }
     if (!imagenes.length) return null;
-    const carta = await cartaConVisionGratis(imagenes);
+    const carta = await mirar(imagenes);
+    if (!carta) return "ma\xF1ana";
     return carta.categorias.length ? { carta, como: "im\xE1genes de la p\xE1gina (visi\xF3n gratis)" } : null;
-  } catch (e2) {
-    if (/tope diario/i.test(String(e2))) vision.activa = false;
+  } catch {
     return null;
   }
 }
@@ -89807,8 +89969,8 @@ async function procesarColaCartas(op) {
   }
   anotar(`${locales.length} cartas para revisar`);
   const ia2 = { activa: Boolean(op.ia && process.env.OPENAI_API_KEY), cupo: op.limiteIa ?? 300 };
-  const vision = { activa: op.vision !== false && visionGratisConfigurada(), configurada: visionGratisConfigurada() };
-  const porLink = /* @__PURE__ */ new Map();
+  const vision = { activa: op.vision !== false && visionGratisConfigurada(), configurada: visionGratisConfigurada(), hasta: inicio + op.segundos * 1e3 };
+  const porLink = op.lecturas ?? /* @__PURE__ */ new Map();
   const cuenta2 = { revisadas: 0, nuevas: 0, actualizadas: 0, sinCambios: 0, sinCarta: 0, platos: 0, paraGithub: 0, errores: 0 };
   let erroresSeguidos = 0;
   let motivo = "cola terminada";
@@ -89819,16 +89981,23 @@ async function procesarColaCartas(op) {
     }
     let lectura;
     try {
-      lectura = porLink.get(l2.carta_url) ?? await leer2(l2.carta_url, l2.carta_huella, ia2, vision, op.archivos?.get(l2.id));
+      const previa = porLink.get(l2.carta_url);
+      const sirve = previa && (!("como" in previa) || previa.como !== "sin cambios" || previa.huella === l2.carta_huella);
+      lectura = sirve ? previa : await leer2(l2.carta_url, l2.carta_huella, ia2, vision, op.archivos?.get(l2.id));
+      if (!("pasajero" in lectura && lectura.pasajero)) porLink.set(l2.carta_url, lectura);
+      if (sirve && "como" in lectura && lectura.huella === l2.carta_huella && l2.carta_leida_en) lectura = { carta: { categorias: [] }, como: "sin cambios", huella: lectura.huella };
     } catch (e2) {
       const mensaje = e2 instanceof Error ? e2.message : String(e2);
       if (/tope diario/i.test(mensaje)) {
         motivo = "tope diario de IA";
         break;
       }
-      lectura = { error: mensaje.slice(0, 80), dias: 30 };
+      lectura = { error: mensaje.slice(0, 80), dias: 30, pasajero: true };
     }
-    porLink.set(l2.carta_url, lectura);
+    if ("pasajero" in lectura && lectura.pasajero && !porLink.has(l2.carta_url)) {
+      const primero = `primer error: ${l2.carta_url}`;
+      porLink.set(porLink.has(primero) ? l2.carta_url : primero, { error: "el link fall\xF3 dos veces en esta corrida, probar ma\xF1ana", dias: 1, pasajero: true });
+    }
     cuenta2.revisadas++;
     const marca = /* @__PURE__ */ new Date();
     const en2 = (dias) => new Date(marca.getTime() + dias * DIA7).toISOString();
@@ -89903,7 +90072,8 @@ async function procesarColaCartas(op) {
     try {
       const rev = await revisarCarta(l2.id);
       if (rev && (rev.revision.borrar.length || rev.estado !== "ok"))
-        anotar(`   revisi\xF3n: ${rev.estado} (${rev.revision.puntaje})${rev.revision.borrar.length ? ` \xB7 ${rev.revision.borrar.length} botones de la web borrados` : ""}`);
+        anotar(`   revisi\xF3n: ${rev.estado} (${rev.revision.puntaje})${rev.borrados ? ` \xB7 ${rev.borrados} botones de la web borrados` : ""}`);
+      if (rev?.aviso) anotar(`   OJO revisi\xF3n: ${rev.aviso}`);
     } catch (e2) {
       anotar(`   revisi\xF3n: no se pudo (${String(e2).slice(0, 60)})`);
     }
@@ -89915,7 +90085,7 @@ async function probarLinkDeCarta(link, conVision = true) {
   const vision = { activa: conVision && visionGratisConfigurada(), configurada: visionGratisConfigurada() };
   return leer2(link, "", { activa: false, cupo: 0 }, vision);
 }
-var UA2, PDF_PARA_GITHUB, PILOTO2, MAX_DIAS, DIA7, huellaDe, conTiempo, aCarta, tienePrecios, robots, PARA_GITHUB, navegador, registrarNavegador, PALABRAS_CARTA, NO_CARTA;
+var UA2, PDF_PARA_GITHUB, PILOTO2, MAX_DIAS, DIA7, huellaDe, conTiempo, aCarta, tienePrecios, robots, PARA_GITHUB, SIN_CUPO, MANANA, sinCupoDelDia, navegador, registrarNavegador, PALABRAS_CARTA, NO_CARTA;
 var init_cola_cartas = __esm({
   "src/lib/cola-cartas.ts"() {
     "use strict";
@@ -89935,7 +90105,7 @@ var init_cola_cartas = __esm({
     PILOTO2 = ["Villa Crespo", "Palermo", "Belgrano", "Recoleta"];
     MAX_DIAS = 90;
     DIA7 = 864e5;
-    huellaDe = (datos) => createHash7("sha1").update(datos).digest("hex");
+    huellaDe = (datos) => createHash8("sha1").update(datos).digest("hex");
     conTiempo = (p2, ms5) => {
       let reloj;
       return Promise.race([p2, new Promise((_2, no3) => reloj = setTimeout(() => no3(new Error("tard\xF3 demasiado")), ms5))]).finally(() => clearTimeout(reloj));
@@ -89949,6 +90119,11 @@ var init_cola_cartas = __esm({
     tienePrecios = (texto5) => (texto5.match(/\$\s?\d|\d{1,3}[.,]\d{3}\b/g)?.length ?? 0) >= 5;
     robots = /* @__PURE__ */ new Map();
     PARA_GITHUB = (que) => ({ error: `${que} (lo lee el encargado de cartas en GitHub)`, dias: 0, github: true });
+    SIN_CUPO = /tope diario|límite por minuto|tope de espera/i;
+    MANANA = { error: "visi\xF3n: no se pudo por ahora", dias: 1, pasajero: true };
+    sinCupoDelDia = (e2, vision) => {
+      if (/tope diario/i.test(String(e2))) [vision.activa, vision.sinCupo] = [false, true];
+    };
     navegador = null;
     registrarNavegador = (n3) => {
       navegador = n3;
@@ -129771,6 +129946,100 @@ function d1PorHttp(o2) {
   };
 }
 
+// scripts/cf/cartas-cola.mts
+var DIAS_CORTE = [1, 3, 7, 14, 30];
+var hash = (s2) => [...s2].reduce((h2, c2) => h2 * 31 + c2.charCodeAt(0) >>> 0, 7);
+function filasDeParte(filas2, partes, parte, cortes2) {
+  const porLink = /* @__PURE__ */ new Map();
+  for (const f2 of filas2) if (hash(f2.url) % partes === parte) porLink.set(f2.url, [...porLink.get(f2.url) ?? [], f2]);
+  return [...porLink].sort(([a2], [b2]) => (cortes2.get(a2) ?? 0) - (cortes2.get(b2) ?? 0)).flatMap(([, g2]) => g2.sort((a2, b2) => Number(a2.leida) - Number(b2.leida)));
+}
+async function correrCola(o2) {
+  const anotar = o2.anotar ?? console.log;
+  const ahora4 = o2.ahora ?? Date.now;
+  const total2 = {};
+  const cortadas = /* @__PURE__ */ new Map();
+  let hechas2 = 0, errores = 0, malas2 = 0;
+  for (const f2 of o2.filas) {
+    const ya2 = cortadas.get(f2.url);
+    if (ya2) {
+      await o2.postergar(f2.id, ya2);
+      continue;
+    }
+    if (!o2.hayTiempo()) break;
+    const r2 = await o2.leer(f2.id);
+    hechas2++;
+    if (r2 === "tope") {
+      const veces = (o2.cortes.get(f2.url) ?? 0) + 1;
+      const dias = DIAS_CORTE[Math.min(veces, DIAS_CORTE.length) - 1];
+      const cuando = new Date(ahora4() + dias * 864e5).toISOString();
+      anotar(`se cort\xF3 a los ${o2.topeSegundos} s (${veces} seguidas), se reintenta en ${dias} d: ${f2.id} ${f2.url}`);
+      total2.colgadas = (total2.colgadas ?? 0) + 1;
+      cortadas.set(f2.url, cuando);
+      await o2.anotarCortes(f2.url, veces);
+      await o2.postergar(f2.id, cuando);
+    } else {
+      if ("error" in r2 || r2.errores) {
+        malas2++;
+        if (++errores >= 3) {
+          anotar(`3 errores seguidos, corto: ${r2.error ?? "la base no guarda"}`);
+          break;
+        }
+      } else {
+        errores = 0;
+        if (o2.cortes.delete(f2.url)) await o2.olvidarCortes(f2.url);
+      }
+      for (const [c2, v2] of Object.entries(r2)) if (typeof v2 === "number") total2[c2] = (total2[c2] ?? 0) + v2;
+    }
+    if (hechas2 % 20 === 0) anotar(`[avance ${hechas2}/${o2.filas.length}] ${JSON.stringify(total2)}`);
+  }
+  return { total: total2, hechas: hechas2, malas: malas2 };
+}
+
+// scripts/cf/cartas-memoria.mts
+var DIAS_LECTURA = 30;
+var DIAS_CORTE_VIEJO = 90;
+function memoriaCartas(db3, anotar = console.log, ahora4 = () => /* @__PURE__ */ new Date()) {
+  let avisado = false;
+  const probar = async (f2, siFalla) => {
+    try {
+      return await f2();
+    } catch (e2) {
+      if (!avisado) anotar(`sin memoria de cartas: ${String(e2).slice(0, 120)}`);
+      avisado = true;
+      return siFalla;
+    }
+  };
+  const guardar2 = (clave2, datos) => probar(async () => {
+    await db3.prepare("INSERT INTO cartas_memoria (clave, datos, actualizado) VALUES (?, ?, ?) ON CONFLICT(clave) DO UPDATE SET datos = excluded.datos, actualizado = excluded.actualizado").bind(clave2, datos, ahora4().toISOString()).run();
+  }, void 0);
+  const vision = {
+    leer: (clave2) => probar(async () => {
+      const desde = new Date(ahora4().getTime() - DIAS_LECTURA * 864e5).toISOString();
+      const { results: results2 } = await db3.prepare("SELECT datos FROM cartas_memoria WHERE clave = ? AND actualizado > ?").bind(clave2, desde).all();
+      return results2.length ? JSON.parse(String(results2[0].datos)) : null;
+    }, null),
+    guardar: (clave2, carta) => guardar2(clave2, JSON.stringify(carta))
+  };
+  return {
+    vision,
+    /** Borra lo vencido, por rango de la clave (sólo recorre las claves de cada tipo). */
+    limpiar: () => probar(async () => {
+      for (const [desde, hasta, dias] of [["vision:", "vision;", DIAS_LECTURA], ["corte:", "corte;", DIAS_CORTE_VIEJO]])
+        await db3.prepare("DELETE FROM cartas_memoria WHERE clave >= ? AND clave < ? AND actualizado <= ?").bind(desde, hasta, new Date(ahora4().getTime() - dias * 864e5).toISOString()).run();
+    }, void 0),
+    /** link → cortes seguidos (rango por la clave: «corte:» hasta «corte;»). */
+    cortes: () => probar(async () => {
+      const { results: results2 } = await db3.prepare("SELECT clave, datos FROM cartas_memoria WHERE clave >= ? AND clave < ?").bind("corte:", "corte;").all();
+      return new Map(results2.map((r2) => [String(r2.clave).slice(6), Number(r2.datos)]));
+    }, /* @__PURE__ */ new Map()),
+    anotarCortes: (url2, veces) => guardar2(`corte:${url2}`, String(veces)),
+    olvidarCortes: (url2) => probar(async () => {
+      await db3.prepare("DELETE FROM cartas_memoria WHERE clave = ?").bind(`corte:${url2}`).run();
+    }, void 0)
+  };
+}
+
 // scripts/cf/cartas-tope.mts
 import { fork } from "node:child_process";
 function lectorConTope(archivo, argumentos, topeMs) {
@@ -129839,10 +130108,13 @@ globalThis[/* @__PURE__ */ Symbol.for("__cloudflare-context__")] = {
 process.env.CLON_DATOS = "d1";
 var { procesarColaCartas: procesarColaCartas2, PDF_PARA_GITHUB: PDF_PARA_GITHUB2 } = await Promise.resolve().then(() => (init_cola_cartas(), cola_cartas_exports));
 (await Promise.resolve().then(() => (init_pdf_cartas(), pdf_cartas_exports))).usarLectorPdf();
+var memoria = memoriaCartas(globalThis[/* @__PURE__ */ Symbol.for("__cloudflare-context__")].env.DB_FONDO);
+(await Promise.resolve().then(() => (init_vision_gratis(), vision_gratis_exports))).registrarMemoVision(memoria.vision);
 if (process.argv.includes("--lector")) {
   process.on("disconnect", () => process.exit());
+  const lecturas = /* @__PURE__ */ new Map();
   process.on("message", ({ id }) => {
-    void procesarColaCartas2({ ids: [id], respetarHuella: !VACIAS3, segundos: 170, anotar: (m2) => console.log(m2) }).catch((e2) => ({ error: String(e2) })).then((r2) => process.send(r2));
+    void procesarColaCartas2({ lecturas, ids: [id], respetarHuella: !VACIAS3, segundos: 170, anotar: (m2) => console.log(m2) }).catch((e2) => ({ error: String(e2) })).then((r2) => process.send(r2));
   });
   process.send("listo");
   await new Promise(() => {
@@ -129850,7 +130122,7 @@ if (process.argv.includes("--lector")) {
 }
 var db2 = globalThis[/* @__PURE__ */ Symbol.for("__cloudflare-context__")].env.DB_APP;
 var ahora3 = (/* @__PURE__ */ new Date()).toISOString();
-var consulta = VACIAS3 ? `SELECT r.id FROM locales_prioridad lp JOIN restaurantes r ON r.id = lp.restaurante_id
+var consulta = VACIAS3 ? `SELECT r.id, r.carta_url, r.carta_leida_en FROM locales_prioridad lp JOIN restaurantes r ON r.id = lp.restaurante_id
      WHERE lp.nivel IN ('S','A') AND r.carta_leida_en IS NOT NULL AND coalesce(r.carta_url,'') <> '' AND r.estado <> 'cerrado'
        AND NOT EXISTS (SELECT 1 FROM platos p WHERE p.restaurante_id = r.id) AND (r.carta_proxima_revision IS NULL OR r.carta_proxima_revision <= ?)
      ORDER BY lp.nivel DESC, lp.puntaje DESC` : (
@@ -129858,39 +130130,28 @@ var consulta = VACIAS3 ? `SELECT r.id FROM locales_prioridad lp JOIN restaurante
   // 18/11 (infra ágil, etapa 5): la cola va por el índice parcial restaurantes_carta_proxima_idx (≈5,9 k filas) con la
   // condición escrita igual que la del índice e INDEXED BY: con coalesce(carta_url,'') y las estadísticas viejas de
   // sqlite_stat1, SQLite elegía restaurantes_estado y leía los 65 k prospectos por parte y por corrida.
-  "SELECT id FROM restaurantes INDEXED BY restaurantes_carta_proxima_idx WHERE carta_url <> '' AND estado = 'prospecto' AND (carta_proxima_revision IS NULL OR carta_proxima_revision <= ?) ORDER BY carta_proxima_revision IS ? DESC, carta_leida_en IS NOT NULL, id"
+  "SELECT id, carta_url, carta_leida_en FROM restaurantes INDEXED BY restaurantes_carta_proxima_idx WHERE carta_url <> '' AND estado = 'prospecto' AND (carta_proxima_revision IS NULL OR carta_proxima_revision <= ?) ORDER BY carta_proxima_revision IS ? DESC, carta_leida_en IS NOT NULL, id"
 );
 var { results } = await (VACIAS3 ? db2.prepare(consulta).bind(ahora3) : db2.prepare(consulta).bind(ahora3, PDF_PARA_GITHUB2)).all();
-var hash2 = (s2) => [...s2].reduce((h2, c2) => h2 * 31 + c2.charCodeAt(0) >>> 0, 7);
-var mias = results.map((r2) => String(r2.id)).filter((id) => hash2(id) % PARTES === PARTE);
+var filas = results.map((r2) => ({ id: String(r2.id), url: String(r2.carta_url), leida: Boolean(r2.carta_leida_en) }));
+if (!process.env.D1_HECHOS_ID) console.log("OJO: falta D1_HECHOS_ID. El revisor de calidad marca las cartas pero NO borra botones de la web: no tiene d\xF3nde anotarlo.");
+if (PARTE === 0) await memoria.limpiar();
+var cortes = await memoria.cortes();
+var mias = filasDeParte(filas, PARTES, PARTE, cortes);
 console.log(`Cartas ${VACIAS3 ? "vac\xEDas" : "vencidas"}: ${results.length} \xB7 parte ${PARTE + 1}/${PARTES}: ${mias.length}`);
 var { supabaseServicio: supabaseServicio2 } = await Promise.resolve().then(() => (init_supabase(), supabase_exports));
 var sb3 = supabaseServicio2();
-var total = {};
 var lector = lectorConTope(import.meta.filename, ["--lector", ...VACIAS3 ? ["--vacias"] : []], TOPE2 * 1e3);
-var hechas = 0;
-var errores = 0;
-var malas = 0;
-for (const id of mias) {
-  if (Date.now() > fin - 2e5) break;
-  const r2 = await lector.leer(id);
-  hechas++;
-  if (r2 === "tope") {
-    console.log(`se cort\xF3 a los ${TOPE2} s, se reintenta ma\xF1ana: ${id}`);
-    total.colgadas = (total.colgadas ?? 0) + 1;
-    await sb3.from("restaurantes").update({ carta_proxima_revision: new Date(Date.now() + 864e5).toISOString() }).eq("id", id);
-  } else {
-    if ("error" in r2 || r2.errores) {
-      malas++;
-      if (++errores >= 3) {
-        console.log(`3 errores seguidos, corto: ${r2.error ?? "la base no guarda"}`);
-        break;
-      }
-    } else errores = 0;
-    for (const [c2, v2] of Object.entries(r2)) if (typeof v2 === "number") total[c2] = (total[c2] ?? 0) + v2;
-  }
-  if (hechas % 20 === 0) console.log(`[avance ${hechas}/${mias.length}] ${JSON.stringify(total)}`);
-}
+var { total, hechas, malas } = await correrCola({
+  filas: mias,
+  cortes,
+  leer: (id) => lector.leer(id),
+  postergar: (id, cuando) => sb3.from("restaurantes").update({ carta_proxima_revision: cuando }).eq("id", id),
+  anotarCortes: memoria.anotarCortes,
+  olvidarCortes: memoria.olvidarCortes,
+  hayTiempo: () => Date.now() <= fin - 2e5,
+  topeSegundos: TOPE2
+});
 await lector.cerrar();
 console.log(`Listo (${hechas} cartas): ${JSON.stringify(total)}`);
 if (malas) console.log(`OJO: ${malas} cartas con error; quedan para la pr\xF3xima corrida`);
